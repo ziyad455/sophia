@@ -117,3 +117,12 @@ test('clipped and empty rectangles cannot invalidate a new passage note backup',
   }
   assert.doesNotThrow(() => validateBackupRecords({ ...records, notes: [note] }))
 })
+
+test('older text-only highlights, notes and settings remain restorable without PDF rectangles', () => {
+  const legacy = structuredClone(records)
+  Object.assign(legacy.settings[0].preferences, { readerMode: 'reading', readingFontSize: 18 })
+  Object.assign(legacy.highlights[0], { mode: 'reading', pdfRects: [], sourceBlockId: 'old-block' })
+  Object.assign(legacy.notes[0], { anchor: { mode: 'reading', pdfRects: [] } })
+  assert.doesNotThrow(() => validateBackupRecords(legacy))
+  assert.equal(noteForReader(legacy.notes[0], legacy.highlights[0]).highlightId, 'mark')
+})

@@ -4,12 +4,8 @@ import { navigate } from '../../routing/navigation'
 type ReaderHeaderProps = {
   title: string
   author: string | null
-  currentPage: number
-  pageCount: number | null
-  currentChapterTitle: string | null
   hasChapters: boolean
   onToggleChapters: () => void
-  modeSelector: ReactNode
   pdfControls: ReactNode
   actions?: ReactNode
   settings?: ReactNode
@@ -18,12 +14,8 @@ type ReaderHeaderProps = {
 export function ReaderHeader({
   title,
   author,
-  currentPage,
-  pageCount,
-  currentChapterTitle,
   hasChapters,
   onToggleChapters,
-  modeSelector,
   pdfControls,
   actions,
   settings,
@@ -31,19 +23,6 @@ export function ReaderHeader({
   function goToLibrary() {
     navigate('/library')
   }
-
-  const pageDisplay = pageCount
-    ? `Page ${currentPage} of ${pageCount}`
-    : `Page ${currentPage}`
-
-  const statusParts: string[] = []
-
-  if (currentChapterTitle) {
-    statusParts.push(currentChapterTitle)
-  }
-
-  statusParts.push(pageDisplay)
-  const statusText = statusParts.join(' · ')
 
   return (
     <header
@@ -91,8 +70,6 @@ export function ReaderHeader({
         </p>
       </div>
 
-      {!pdfControls && <p className="reader-page-label">{statusText}</p>}
-      {modeSelector}
       {pdfControls}
       <div className="reader-utilities">
         {actions}

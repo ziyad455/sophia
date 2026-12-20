@@ -2,12 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import type {
   ReaderSelection,
   ReaderSelectionCaptureResult,
-  ReaderSelectionMode,
 } from './reader-selection.types'
 import { MAX_READER_SELECTION_CHARACTERS } from './reader-selection.utils'
 
 type UseReaderSelectionOptions = {
-  mode: ReaderSelectionMode
   userBookId: string
   bookId: string | null
   clearNativeSelection: () => void
@@ -18,7 +16,6 @@ function isSameSelection(
   next: ReaderSelection,
 ): boolean {
   return (
-    current.mode === next.mode &&
     current.userBookId === next.userBookId &&
     current.bookId === next.bookId &&
     current.text === next.text &&
@@ -31,7 +28,6 @@ function isSameSelection(
 }
 
 export function useReaderSelection({
-  mode,
   userBookId,
   bookId,
   clearNativeSelection,
@@ -56,7 +52,6 @@ export function useReaderSelection({
       const nextSelection = result.selection
       const hasValidIdentity =
         Boolean(bookId) &&
-        nextSelection.mode === mode &&
         nextSelection.userBookId === userBookId &&
         nextSelection.bookId === bookId
 
@@ -79,7 +74,7 @@ export function useReaderSelection({
       )
       setSelectionError(null)
     },
-    [bookId, mode, userBookId],
+    [bookId, userBookId],
   )
 
   const clearSelection = useCallback(() => {
@@ -101,7 +96,7 @@ export function useReaderSelection({
     clearNativeSelection()
     setSelection(null)
     setSelectionError(null)
-  }, [bookId, clearNativeSelection, mode, userBookId])
+  }, [bookId, clearNativeSelection, userBookId])
 
   return {
     selection,

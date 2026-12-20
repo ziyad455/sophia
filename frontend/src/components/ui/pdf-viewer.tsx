@@ -156,7 +156,6 @@ export type PDFViewerHandle = {
   ) => void
   scrollToRegion: (pageNumber: number, point: { x: number; y: number }) => void
   getViewportElement: () => HTMLDivElement | null
-  extractPages: (signal: AbortSignal, limit?: number) => Promise<{pageNumber: number; text: string}[]>
   clearTextSelection: () => void
 }
 
@@ -2335,17 +2334,6 @@ function PDFViewerInner({
             : {}),
           behavior: options?.behavior === "smooth" ? "smooth" : "auto",
         })
-      },
-      extractPages: async (signal, limit = Infinity) => {
-        if (!pdfDocument) throw new Error("The PDF is still opening.")
-        const engine = await loadSharedPdfEngine()
-        const pages = []
-        for (let index = 0; index < Math.min(limit, pdfDocument.pageCount); index++) {
-          signal.throwIfAborted()
-          const text = await engine.extractText(pdfDocument, [index]).toPromise()
-          if (/[\p{L}\p{N}]/u.test(text)) pages.push({ pageNumber: index + 1, text })
-        }
-        return pages
       },
       getViewportElement: () => viewportElementRef.current,
       clearTextSelection: () => textSelection?.clear(documentId),

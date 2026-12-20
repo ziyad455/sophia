@@ -101,7 +101,7 @@ try {
   }
   async function waitForPage() {
     await until(
-      "btn('Reading Mode') && $('[data-pdf-viewer-page]') && !document.body.innerText.includes('Rendering the page')",
+      "$('.pdf-tools-host') && $('[data-pdf-viewer-page]') && !document.body.innerText.includes('Rendering the page')",
     )
     await wait(450)
   }
@@ -145,7 +145,7 @@ try {
       const start = performance.now()
       await run("$('button[type=submit]').click()")
       await until(
-        "btn('Reading Mode') && $('[data-pdf-viewer-page]') && !document.body.innerText.includes('Rendering the page')",
+        "$('.pdf-tools-host') && $('[data-pdf-viewer-page]') && !document.body.innerText.includes('Rendering the page')",
       )
       console.log(
         'First page ms',
@@ -180,7 +180,7 @@ try {
       await until("btn('Undo restore')")
       await run("$('article button').click()")
       await until(
-        "btn('Reading Mode') && $('[data-pdf-viewer-page]') && !document.body.innerText.includes('Rendering the page')",
+        "$('.pdf-tools-host') && $('[data-pdf-viewer-page]') && !document.body.innerText.includes('Rendering the page')",
       )
       console.log('PASS large backup and reopened restore', await run('navigator.storage.estimate()'))
     } finally {
@@ -443,17 +443,13 @@ try {
       if (name === 'arabic') await importBook(name)
       else await run("$('article button').click()")
       await waitForPage()
-      const direction = name === 'arabic' ? 'rtl' : 'ltr'
-      await run("btn('Reading Mode').click()")
-      await until(`$('article[dir="${direction}"] [data-reading-page]')`)
+      assert.equal(await run("!!(btn('Reading Mode') || btn('Original PDF') || $('[data-reading-page]'))"), false)
       await clickControl(notebook)
-      await until("$('#reader-annotations') && !$('.pdf-tools-host')")
+      await until("$('#reader-annotations') && $('.pdf-tools-host')")
       await clickControl(notebook)
-      await run("btn('Original PDF').click()")
-      await until("btn('Original PDF').getAttribute('aria-pressed')==='true'")
       await send('Page.navigate', { url: origin })
       await until("btn('Back up library')")
-      console.log('PASS offline PDF and reflow', name)
+      console.log('PASS offline PDF-only reader', name)
     }
     await until("[...document.querySelectorAll('.book-open img')].filter(img=>img.naturalWidth>0).length===3")
     await snap('books')
@@ -510,6 +506,23 @@ try {
     const start = 4 + original.readUInt32LE()
     const manifest = JSON.parse(original.subarray(4, start))
     const records = manifest.records
+    records.highlights.push({
+      ...records.highlights[0],
+      id: 'old-text',
+      mode: 'reading',
+      sourceBlockId: 'old-block',
+      startOffset: 0,
+      endOffset: 19,
+      pdfRects: [],
+      text: 'Earlier text anchor',
+    })
+    records.notes.push({
+      ...records.notes[0],
+      id: 'old-text-note',
+      highlightId: 'old-text',
+      quote: 'Earlier text anchor',
+      content: 'Preserved margin note',
+    })
     const scan = records.books.find((book) => book.title === 'scanned')
     const page = { userBookId: scan.id, pageStart: 1, pageEnd: 1 }
     records.highlights.push({
@@ -556,6 +569,17 @@ try {
     })()`),
       'legacy-media',
     )
+    await run(`change('[aria-label="Search library"]','Earlier text anchor')`)
+    await until("$('ul button')?.innerText.includes('Earlier text anchor')")
+    await run("$('ul button').click()")
+    await waitForPage()
+    await until("$('.reader-notebook')")
+    if (!await run("!!$('#reader-annotations')")) await clickControl(notebook)
+    await until("document.body.innerText.includes('Preserved margin note')")
+    assert.equal(await run("!!btn('Reading Mode')"), false)
+    await send('Page.navigate', { url: origin })
+    await until("btn('Import Book')")
+    console.log('PASS legacy text quotation and attached note open in PDF')
     await run(`change('[aria-label="Search library"]','Many matches')`)
     await until("btn('Show more results')")
     await run("btn('Show more results').click()")
@@ -590,12 +614,10 @@ try {
     await until(`$('[aria-label^="Current page 2."]') && $('[data-pdf-viewer-page="2"] [data-pdf-detail] img')?.naturalWidth > 0`)
     await run(`$('[aria-label="Bookmark page"]').click()`)
     await until(`$('[aria-label="Go to bookmark"] option[value="2"]')`)
-    await run("btn('Reading Mode').click()")
-    await until("$('[data-reading-page]')")
+    await run(`$('[data-pdf-viewer-page="1"]').scrollIntoView({block:'center',behavior:'instant'})`)
+    await until(`$('[aria-label^="Current page 1."]')`)
     await run(`change('[aria-label="Go to bookmark"]','2')`)
-    await until(
-      `btn('Original PDF').getAttribute('aria-pressed')==='true' && $('[aria-label="Remove bookmark"]')`,
-    )
+    await until(`$('[aria-label^="Current page 2."]') && $('[aria-label="Remove bookmark"]')`)
     console.log('PASS mixed PDF bookmark opens exact scan in Original PDF')
     await send('Page.navigate', { url: origin })
     await until("btn('Back up library')")

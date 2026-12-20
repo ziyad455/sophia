@@ -84,17 +84,7 @@
   width: 17px;
   height: 17px;
 }
-.reader-root [data-reader-mode-selector] {
-  border: 1px solid var(--reader-line);
-  padding: 2px;
-  border-radius: 9px;
-  flex: none;
-}
-.reader-root [data-reader-mode-selector] button {
-  border-radius: 6px;
-}
-.reader-root [data-reader-page-number],
-.reader-page-label {
+.reader-root [data-reader-page-number] {
   color: var(--muted-foreground);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -282,14 +272,6 @@
   line-height: 1.65;
   max-width: 240px;
 }
-@media (max-width: 1180px) {
-  [data-reader-mode-selector] button span {
-    display: none;
-  }
-  .reader-root [data-reader-mode-selector] button {
-    padding: 0 9px;
-  }
-}
 @media (max-width: 799px) {
   .reader-root [data-reader-header] {
     flex-wrap: wrap;
@@ -336,16 +318,8 @@
   .reader-root [data-reader-page-number] {
     padding: 0;
   }
-  .reader-page-label {
-    order: 5;
-    width: 100%;
-    text-align: center;
-  }
 }
 @media (max-width: 405px) {
-  .reader-root [data-reader-mode-selector] button {
-    padding: 0 6px;
-  }
   .reader-root
     [data-pdf-tools]
     button[aria-label]:not([aria-label^='Current page'], [aria-label='Zoom level']),
@@ -376,9 +350,6 @@
 .reader-root[data-fullscreen='true'] [data-reader-header] {
   padding-block: 3px;
   min-height: 44px;
-}
-.reader-root[data-fullscreen='true'] [data-reader-mode-selector] {
-  display: none;
 }
 .reader-notes [role='tablist'] button span {
   font-variant-numeric: tabular-nums;

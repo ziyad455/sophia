@@ -58,7 +58,7 @@ export async function createNote(userBookId: string, { content, source }: Create
     } else if (source.kind === 'passage') {
       const { quote, pageStart, pageEnd, anchor, chapterId, chapterTitle } = source
       const pdfRects = anchor.pdfRects.filter(validPdfRect)
-      if (!quote.trim() || (anchor.mode === 'pdf' && !pdfRects.length)) {
+      if (!quote.trim() || anchor.mode !== 'pdf' || !pdfRects.length) {
         throw new NotesApiError(400, 'Select text before attaching a passage note.')
       }
       Object.assign(note, { quote, pageStart, pageEnd, anchor: { ...anchor, pdfRects }, chapterId, chapterTitle })
