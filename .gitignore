@@ -13,11 +13,5 @@ backend/generated/
 .DS_Store
 Thumbs.db
 
-# Local library backups and machine-specific validation traces
+# Local library backups
 *.sophia
-/experiments/*/evidence/*.txt
-/experiments/web-validation/evidence/controller-logs/
-/experiments/web-validation/evidence/runs/
-/experiments/tauri-validation/evidence/*-wayland.json
-/experiments/tauri-validation/evidence/*-xwayland.json
-/experiments/tauri-validation/evidence/large-protocol-killed-*.json

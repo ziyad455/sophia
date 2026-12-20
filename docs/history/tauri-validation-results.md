@@ -1,5 +1,7 @@
 > Historical measurements only. Product scope and test procedures have changed. See [current requirements](../product-requirements.md).
 
+> Historical report. The validation folders have been removed. Links point to archived files in Git. Raw local traces were not published.
+
 # Isolated Tauri validation: measured results
 
 > **Web direction supersedes desktop work — 2026-12-13.** Historical measurements from the canceled desktop experiment. These do not approve or reject web-browser performance.
@@ -11,7 +13,7 @@ The [plan](tauri-validation-plan.md) was the native acceptance baseline and is n
 
 ## What was executed
 
-The [isolated harness](../../experiments/tauri-validation/README.md) contains a
+The [isolated harness](https://github.com/ziyad455/sophia/blob/fc1642e2d2b427ea9b9e7ceba8fc71fec24b9c3e/experiments/tauri-validation/README.md) contains a
 copied React PDF reader, bundled EmbedPDF/PDFium WASM/worker, typed Tauri commands,
 Rust-owned SQLite, managed file imports, graphical geometry/notes, a simple
 classical line detector, local audio and FTS5 experiments. It is diagnostic code,
@@ -21,7 +23,7 @@ Rust was installed under `/tmp/sophia-cargo` and `/tmp/sophia-rustup`. Because s
 required a password and Docker was inaccessible, 97 Ubuntu SDK packages were
 downloaded/extracted into `/tmp/sophia-native/root`. This allowed native builds
 without requiring the user to run an installation or changing system packages.
-The [package list](../../experiments/tauri-validation/evidence/sdk-packages.txt)
+The package list
 is retained. This is contributor setup, never the reader installation flow.
 
 ### Environment and versions
@@ -38,14 +40,14 @@ is retained. This is contributor setup, never the reader installation flow.
 | Frontend | React 19.2.7; Vite 8.1.0; EmbedPDF 2.14.4; Tauri API 2.13.0 / CLI 2.13.1 |
 | Release package | `sophia-validation-not-production` 0.1.0 amd64, 7,164,010 bytes |
 
-Lockfiles are inside the experiment. [Artifact identities](../../experiments/tauri-validation/evidence/artifacts.json)
+Lockfiles are inside the experiment. [Artifact identities](https://github.com/ziyad455/sophia/blob/fc1642e2d2b427ea9b9e7ceba8fc71fec24b9c3e/experiments/tauri-validation/evidence/artifacts.json)
 record binary, DEB and lockfile hashes. The DEB's declared dependencies are
 `libwebkit2gtk-4.1-0, libgtk-3-0`; their sufficiency has **not** been proven on a
 clean machine. Runtime codec coverage is a separate gate.
 
 ### Fixtures
 
-[Hashes and byte sizes](../../experiments/tauri-validation/evidence/fixtures.json)
+[Hashes and byte sizes](https://github.com/ziyad455/sophia/blob/fc1642e2d2b427ea9b9e7ceba8fc71fec24b9c3e/experiments/tauri-validation/evidence/fixtures.json)
 identify the self-authored English and Arabic selectable-text PDFs, 20-page
 image-only scan, 1,000-page 482,302,814-byte scan and earlier 991,265,655-byte stress
 fixture. The large scan SHA-256 is
@@ -91,7 +93,7 @@ import-copy time is excluded. UI-to-IPC readiness starts from the UI clock and
 is **not total application startup**. Peaks are sampled observations, not exact
 allocation maxima. Summed CPU counters alone do not certify music overhead.
 
-[Raw reports and summary](../../experiments/tauri-validation/evidence/summary.json)
+[Raw reports and summary](https://github.com/ziyad455/sophia/blob/fc1642e2d2b427ea9b9e7ceba8fc71fec24b9c3e/experiments/tauri-validation/evidence/summary.json)
 retain successes, timeouts and process terminations. `finished: true` means the
 probe sequence ended, not that every tested action succeeded. Early baselines
 lack a binary hash and predate disposal/protocol changes; compare them as
@@ -99,13 +101,13 @@ exploratory observations, not a controlled benchmark of one isolated variable.
 
 | Run | Outcome | First visible page | Peak / last sampled process-tree PSS |
 | --- | --- | --- | --- |
-| [Baseline Wayland](../../experiments/tauri-validation/evidence/baseline-wayland.json) | Small native sequence completed | English 298 ms; Arabic 84 ms; 20-page scan 134 ms | 495.2 / 456.3 MiB |
-| [Baseline XWayland](../../experiments/tauri-validation/evidence/baseline-xwayland.json) | All three PDFs timed out; audio/IPC/search ran | No rendered-page events | 290.2 / 290.2 MiB |
-| [Large IPC Wayland](../../experiments/tauri-validation/evidence/large-ipc-wayland.json) | 1,000-page scan rendered; budgets missed | **24.2 s**; raw IPC/Blob preparation 21.851 s | **4,107.1 / 3,637.3 MiB** |
-| [Small protocol XWayland](../../experiments/tauri-validation/evidence/small-protocol-xwayland.json) | All three rendered with disposal/protocol variant | 327 / 333 / 301 ms | 463.1 / 358.6 MiB |
-| [Small protocol Wayland](../../experiments/tauri-validation/evidence/small-protocol-wayland.json) | All three rendered with disposal/protocol variant | 304 / 309 / 292 ms | 523.5 / 383.5 MiB |
-| [Large protocol attempt 1](../../experiments/tauri-validation/evidence/large-protocol-killed-1.json) | SIGKILL after 7.28 s; no page rendered | Not reached | 1,300.8 MiB before termination |
-| [Large protocol attempt 2](../../experiments/tauri-validation/evidence/large-protocol-killed-2.json) | SIGKILL after 7.13 s; no page rendered | Not reached | 1,455.3 MiB before termination |
+| Baseline Wayland | Small native sequence completed | English 298 ms; Arabic 84 ms; 20-page scan 134 ms | 495.2 / 456.3 MiB |
+| Baseline XWayland | All three PDFs timed out; audio/IPC/search ran | No rendered-page events | 290.2 / 290.2 MiB |
+| Large IPC Wayland | 1,000-page scan rendered; budgets missed | **24.2 s**; raw IPC/Blob preparation 21.851 s | **4,107.1 / 3,637.3 MiB** |
+| Small protocol XWayland | All three rendered with disposal/protocol variant | 327 / 333 / 301 ms | 463.1 / 358.6 MiB |
+| Small protocol Wayland | All three rendered with disposal/protocol variant | 304 / 309 / 292 ms | 523.5 / 383.5 MiB |
+| Large protocol attempt 1 | SIGKILL after 7.28 s; no page rendered | Not reached | 1,300.8 MiB before termination |
+| Large protocol attempt 2 | SIGKILL after 7.13 s; no page rendered | Not reached | 1,455.3 MiB before termination |
 
 Last PSS is not a proven idle baseline or full memory recovery. The protocol runs
 waited five seconds after explicit engine disposal; residual memory still needs

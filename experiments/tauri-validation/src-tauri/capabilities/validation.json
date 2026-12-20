@@ -1,6 +1,0 @@
-{
- "identifier":"validation",
- "description":"Isolated PoC window commands only; no filesystem or SQL bridge",
- "windows":["main"],
- "permissions":["core:default","dialog:allow-open","allow-import-artifact","allow-list-books","allow-read-artifact","allow-save-highlight","allow-list-highlights","allow-add-note","allow-delete-highlight","allow-detect-lines","allow-probe-info","allow-record-evidence","allow-seed-corpus","allow-search","allow-cancel-detection"]
-}

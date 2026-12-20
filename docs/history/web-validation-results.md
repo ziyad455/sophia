@@ -1,5 +1,7 @@
 > Historical measurements only. Product scope and test procedures have changed. See [current requirements](../product-requirements.md).
 
+> Historical report. The validation folders have been removed. Links point to archived files in Git. Raw local traces were not published.
+
 # Browser-local architecture validation — measured results
 
 2026-12-13. **Initial validation executed; final adoption remains conditional.
@@ -9,11 +11,11 @@ an isolated diagnostic harness, not product migration or feature implementation.
 
 ## Scope and evidence
 
-[Harness instructions](../../experiments/web-validation/README.md),
-[run summary](../../experiments/web-validation/evidence/summary.json),
-[source identity](../../experiments/web-validation/evidence/source-baseline.json),
-[current harness identities](../../experiments/web-validation/evidence/harness-identities.json)
-and [fixture hashes](../../experiments/web-validation/evidence/fixtures.json)
+Harness instructions,
+[run summary](https://github.com/ziyad455/sophia/blob/fc1642e2d2b427ea9b9e7ceba8fc71fec24b9c3e/experiments/web-validation/evidence/summary.json),
+[source identity](https://github.com/ziyad455/sophia/blob/fc1642e2d2b427ea9b9e7ceba8fc71fec24b9c3e/experiments/web-validation/evidence/source-baseline.json),
+[current harness identities](https://github.com/ziyad455/sophia/blob/fc1642e2d2b427ea9b9e7ceba8fc71fec24b9c3e/experiments/web-validation/evidence/harness-identities.json)
+and [fixture hashes](https://github.com/ziyad455/sophia/blob/fc1642e2d2b427ea9b9e7ceba8fc71fec24b9c3e/experiments/web-validation/evidence/fixtures.json)
 make the observations reviewable. The real PDFViewer source is copied byte-for-byte;
 its SHA-256 is `b1d3063f2beb8f930f77cdf3b5f8d5477607f674ea6c216cb10c662b20329fd2`.
 Only the copied helper's WASM import and diagnostic disposal seam differ. No
@@ -42,7 +44,7 @@ Application components outside the copied viewer are not certified by these test
 Frontend diagnostic typecheck/build passed. Browser test drivers and public
 scripts passed Node syntax checks. The independent test package installed from
 the npm cache; no root/frontend/backend dependency installation or system changes
-were needed. [Build output](../../experiments/web-validation/evidence/build.txt)
+were needed. Build output
 retains existing large-chunk/icon-barrel/crypto-externalization warnings. Browser
 rendering worked in exercised paths; that does not prove every dependency path.
 
@@ -63,18 +65,18 @@ last only a few seconds; they are not a 4–5-hour or settled-state certificatio
 
 | Chrome source / experiment | First visible page | Sampled peak PSS | Last short post-disposal PSS |
 | --- | --- | --- | --- |
-| [Direct HTTP URL](../../experiments/web-validation/evidence/runs/chrome-http-1797178114203.json) | 1,511.5 ms | 2,284.3 MiB | 813.6 MiB |
-| [Managed OPFS File/Blob URL](../../experiments/web-validation/evidence/runs/chrome-opfs-1797178310491.json) | 1,320.7 ms | 2,298.0 MiB | 836.9 MiB |
-| [HTTP response → Blob URL](../../experiments/web-validation/evidence/runs/chrome-blob-1797178346455.json) | 2,104.2 ms | 2,303.6 MiB | 853.1 MiB |
-| [Viewer + one helper document](../../experiments/web-validation/evidence/runs/chrome-duplicate-1797178652605.json) | 1,419.7 ms before helper | 3,161.4 MiB after helper | 841.7 MiB |
-| [~1 GB stress URL](../../experiments/web-validation/evidence/runs/chrome-http-1797178789431.json) | 3,266.1 ms | 4,235.3 MiB observed before stop | Not certified |
+| Direct HTTP URL | 1,511.5 ms | 2,284.3 MiB | 813.6 MiB |
+| Managed OPFS File/Blob URL | 1,320.7 ms | 2,298.0 MiB | 836.9 MiB |
+| HTTP response → Blob URL | 2,104.2 ms | 2,303.6 MiB | 853.1 MiB |
+| Viewer + one helper document | 1,419.7 ms before helper | 3,161.4 MiB after helper | 841.7 MiB |
+| ~1 GB stress URL | 3,266.1 ms | 4,235.3 MiB observed before stop | Not certified |
 
 The stress run crossed a **test-only 4,096 MiB stop threshold** and its browser
 was deliberately closed. Later automation timed out against the closed target.
 It is an incomplete stress test, not an unexplained browser crash or a product
 file-size/memory limit. The threshold did not change the accepted engineering budget.
 
-The [Firefox large sequence](../../experiments/web-validation/evidence/runs/firefox-1797178828854.json)
+The Firefox large sequence
 rendered the same managed scan in **1,190 ms**, with whole-sequence sampled peak
 PSS **2,128.3 MiB**. That peak covers import/reading/archive operations and is not
 an isolated steady-reading metric. Earlier Firefox large results were similar;
@@ -123,7 +125,7 @@ The actual factory in `lib/pdfium/web/worker-engine.js` returns a main-thread
 PdfEngine backed by RemoteExecutor. Its URL loader fetches the full buffer, then
 RemoteExecutor sends openDocumentBuffer without a transfer list. This is the
 active factory path, distinct from the separately exported legacy WebWorkerEngine.
-The [instrumented browser trace](../../experiments/web-validation/evidence/runs/chrome-http-1797179667467.json)
+The instrumented browser trace
 recorded **482,302,814 bytes before and after postMessage, transferCount 0**.
 The sender buffer was not detached; the worker receives a structured clone before
 the direct executor makes its WASM copy. Thus three full-file representations
@@ -139,13 +141,13 @@ English. No fallback configuration was changed in the product.
 
 An opt-in test hook changed only the document-buffer postMessage call to transfer
 its ArrayBuffer. It did not modify the SDK or production source. On the same
-managed 482 MB scan, [the variant](../../experiments/web-validation/evidence/runs/chrome-transfer-1797179762434.json)
+managed 482 MB scan, the variant
 rendered its first page in **930 ms**, with sampled peak **1,388.3 MiB** versus
 2,298.0 MiB in the unmodified OPFS case. Its trace showed 482,302,814 bytes before
 send, **0 bytes after**, and **transferCount 1**. Last short post-engine-disposal
 PSS was **381.7 MiB**, substantially nearer the ~312 MiB harness baseline.
 
-The [same opt-in variant on the 991,265,655-byte stress file](../../experiments/web-validation/evidence/runs/chrome-transfer-1797179861393.json)
+The same opt-in variant on the 991,265,655-byte stress file
 completed without the 4 GiB diagnostic intervention: first page **1,630.8 ms**,
 sampled peak **2,363.2 MiB**, and last short post-disposal sample **400.0 MiB**.
 This is still a short diagnostic, not a sustained stress/reading-budget pass.
@@ -168,8 +170,8 @@ no production fix, dependency replacement or budget revision was applied.
 
 ## Storage, integrity, tabs and offline behavior
 
-The [foreground Chrome sequence](../../experiments/web-validation/evidence/runs/chrome-storage-1797178286853.json)
-and [Firefox sequence](../../experiments/web-validation/evidence/runs/firefox-1797178565974.json)
+The foreground Chrome sequence
+and Firefox sequence
 provide actual API evidence:
 
 | Check | Observed outcome / limit |
@@ -202,7 +204,7 @@ background/closed-tab playback are not certified.
 
 ## Large portable archive and restoration
 
-The [Chrome large archive sequence](../../experiments/web-validation/evidence/runs/chrome-large-archive-1797178554369.json)
+The Chrome large archive sequence
 created **482,654,175 bytes** from the large PDF, PCM audio and saved metadata/note.
 Export took **2,404.9 ms**, cross-origin restore **1,867.8 ms**, and sampled whole
 browser peak across that sequence was **460.7 MiB** (including import). A real file
@@ -215,7 +217,7 @@ small PDFs and audio and the synthetic scale records. The corrected run waited
 for exact download byte completion, then restored on another origin in **4,359 ms**.
 An earlier driver used Firefox's zero-byte placeholder too early; that failed run
 is a harness synchronization error, not evidence Firefox cannot download archives.
-The final [Chrome-to-Firefox interchange](../../experiments/web-validation/evidence/runs/firefox-1797178990730.json)
+The final Chrome-to-Firefox interchange
 restored the actual Chrome-downloaded 482 MB archive in a new Firefox profile,
 verifying file checksums and recovering two file records and the protected note.
 Firefox did not expose showSaveFilePicker; ordinary download/file input was used.
