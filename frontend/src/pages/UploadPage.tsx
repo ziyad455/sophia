@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -8,13 +7,12 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react'
-import { uploadBook, type UploadedLibraryBook } from '../books'
-import { config } from '../config'
+import { uploadBook } from '../books'
 import { navigate } from '../routing/navigation'
 
-type UploadStatus = 'idle' | 'uploading' | 'success'
+type UploadStatus = 'idle' | 'uploading'
 
-const DEFAULT_LANGUAGE = 'en'
+const DEFAULT_LANGUAGE = 'und'
 
 function formatFileSize(size: number): string {
   if (size < 1024 * 1024) {
@@ -36,11 +34,6 @@ function validatePdfFile(file: File): string | null {
     return 'Choose a PDF book to add to Sophia.'
   }
 
-  const maxBytes = config.maxPdfUploadMb * 1024 * 1024
-
-  if (file.size > maxBytes) {
-    return `Choose a PDF smaller than ${config.maxPdfUploadMb} MB.`
-  }
 
   return null
 }
@@ -54,7 +47,6 @@ export function UploadPage() {
   const [dragActive, setDragActive] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [status, setStatus] = useState<UploadStatus>('idle')
-  const [uploadedBook, setUploadedBook] = useState<UploadedLibraryBook | null>(null)
 
   const selectedFileDetails = useMemo(() => {
     if (!selectedFile) {
@@ -67,18 +59,6 @@ export function UploadPage() {
     }
   }, [selectedFile])
 
-  useEffect(() => {
-    if (status !== 'success') {
-      return undefined
-    }
-
-    const redirectTimer = window.setTimeout(() => {
-      navigate('/library', { replace: true })
-    }, 900)
-
-    return () => window.clearTimeout(redirectTimer)
-  }, [status])
-
   function chooseFile(file: File | undefined) {
     if (!file || status === 'uploading') {
       return
@@ -86,7 +66,6 @@ export function UploadPage() {
 
     const validationError = validatePdfFile(file)
 
-    setUploadedBook(null)
     setStatus('idle')
 
     if (validationError) {
@@ -138,7 +117,6 @@ export function UploadPage() {
     }
 
     setSelectedFile(null)
-    setUploadedBook(null)
     setError(null)
   }
 
@@ -159,7 +137,6 @@ export function UploadPage() {
 
     setStatus('uploading')
     setError(null)
-    setUploadedBook(null)
 
     try {
       const response = await uploadBook({
@@ -169,8 +146,7 @@ export function UploadPage() {
         language,
       })
 
-      setUploadedBook(response.book)
-      setStatus('success')
+      navigate(`/reader/${response.book.userBookId}`)
     } catch (requestError) {
       setStatus('idle')
       setError(
@@ -203,11 +179,11 @@ export function UploadPage() {
               Personal library
             </p>
             <h1 className="mt-3 mb-0 text-4xl leading-tight font-semibold tracking-normal text-sophia-text sm:text-5xl">
-              Upload a Book
+              Import a Book
             </h1>
           </div>
           <p className="m-0 max-w-[560px] text-base leading-7 text-sophia-text-muted">
-            Bring a philosophy book into Sophia.
+            Sophia saves a copy of the PDF in this browser and leaves your original untouched.
           </p>
         </header>
 
@@ -223,7 +199,7 @@ export function UploadPage() {
             }`}
             role="button"
             tabIndex={0}
-            aria-label="Choose a PDF book to upload"
+            aria-label="Choose a PDF book to import"
             onClick={() => inputRef.current?.click()}
             onDragLeave={handleDragLeave}
             onDragOver={handleDragOver}
@@ -284,7 +260,7 @@ export function UploadPage() {
                   </p>
                 </div>
                 <p className="m-0 text-xs font-semibold text-sophia-text-muted uppercase">
-                  Supported: PDF - Max {config.maxPdfUploadMb} MB
+                  PDF files
                 </p>
               </div>
             )}
@@ -323,6 +299,7 @@ export function UploadPage() {
                 value={language}
                 onChange={(event) => setLanguage(event.target.value)}
               >
+                <option value="und">Automatic</option>
                 <option value="en">English</option>
                 <option value="fr">French</option>
                 <option value="ar">Arabic</option>
@@ -347,22 +324,16 @@ export function UploadPage() {
             </p>
           ) : null}
 
-          {status === 'success' ? (
-            <p className="m-0 rounded-lg border border-sophia-border bg-sophia-bg px-4 py-3 text-sm text-sophia-text-muted">
-              {uploadedBook?.title ?? 'This book'} is in your library.
-            </p>
-          ) : null}
-
           <div className="flex flex-col gap-3 border-t border-sophia-border pt-6 sm:flex-row sm:items-center sm:justify-between">
             <p className="m-0 text-sm text-sophia-text-muted">
-              Sophia will prepare the book for reading in a later step.
+              Your book will open after import.
             </p>
             <button
               className="min-h-11 rounded-lg bg-sophia-primary px-5 font-bold text-sophia-bg transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
               type="submit"
               disabled={!canUpload}
             >
-              {isUploading ? 'Uploading...' : 'Add to Library'}
+              {isUploading ? 'Importing...' : 'Add to Library'}
             </button>
           </div>
         </form>

@@ -4,10 +4,12 @@
 
 @import "tw-animate-css";
 
-@import "shadcn/tailwind.css";
-
 @import "@fontsource-variable/geist";
 
+@custom-variant data-horizontal (&[data-orientation="horizontal"]);
+@custom-variant data-vertical (&[data-orientation="vertical"]);
+@custom-variant data-open (&:where([data-open], [data-state="open"]));
+@custom-variant data-closed (&:where([data-closed], [data-state="closed"]));
 @custom-variant dark (&:is(.dark *));
 
 :root {
@@ -206,11 +208,6 @@
   overflow: hidden;
 }
 
-.reader-root[data-fullscreen='true'] > [data-reader-header],
-.reader-root[data-fullscreen='true'] > [data-reader-mode-selector] {
-  display: none;
-}
-
 .reader-root[data-fullscreen='true'] > [data-reader-content] {
   min-height: 0;
   flex: 1 1 0%;
@@ -381,3 +378,6 @@
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
 }
+
+#root { display: flex; flex-direction: column; min-height: 100svh; }
+#root:has([data-reader-root]) { height: 100svh; overflow: hidden; }

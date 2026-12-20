@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 
 const ROUTE_CHANGE_EVENT = 'sophia-route-change'
-export const AUTHENTICATED_HOME_PATH = '/library'
 
 export type RouteLocation = {
   pathname: string
@@ -50,21 +49,4 @@ export function useRouteLocation() {
   }, [])
 
   return location
-}
-
-export function getSafeRedirectPath(search: string): string {
-  const redirectTo = new URLSearchParams(search).get('redirectTo')
-
-  if (!redirectTo || !redirectTo.startsWith('/') || redirectTo.startsWith('//')) {
-    return AUTHENTICATED_HOME_PATH
-  }
-
-  return redirectTo
-}
-
-export function createLoginRedirect(location: RouteLocation): string {
-  const attemptedPath = routeToString(location)
-  const redirectTo = encodeURIComponent(attemptedPath)
-
-  return `/login?redirectTo=${redirectTo}`
 }
