@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: sophia-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     name: Sophia checks
