@@ -1,17 +1,13 @@
 {
   "name": "sophia",
   "version": "1.0.0",
-  "description": "Sophia is an AI-powered philosophy reading companion.",
-  "main": "index.js",
-  "directories": {
-    "doc": "docs"
-  },
+  "description": "Sophia is a browser-local PDF reader.",
   "scripts": {
-    "dev": "concurrently \"npm run dev --prefix frontend\" \"npm start --prefix backend\"",
+    "dev": "npm run dev --prefix frontend",
     "frontend": "npm run dev --prefix frontend",
-    "backend": "npm start --prefix backend",
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "concurrently \"npm run build --prefix frontend\" \"npm run build --prefix backend\""
+    "test": "npm test --prefix frontend",
+    "build": "npm run build --prefix frontend",
+    "lint": "npm run lint --prefix frontend"
   },
   "repository": {
     "type": "git",
@@ -19,12 +15,9 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "bugs": {
     "url": "https://github.com/ziyad455/sophia/issues"
   },
-  "homepage": "https://github.com/ziyad455/sophia#readme",
-  "devDependencies": {
-    "concurrently": "^9.2.3"
-  }
+  "homepage": "https://github.com/ziyad455/sophia#readme"
 }
