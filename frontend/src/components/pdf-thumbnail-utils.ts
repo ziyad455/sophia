@@ -1,79 +1,28 @@
-import type { PdfDocumentObject, PdfEngine } from "@embedpdf/models"
-import pdfiumWasmUrl from "../../node_modules/@embedpdf/pdfium/dist/pdfium.wasm?url"
+import type { PdfEngine } from "@embedpdf/models"
+import pdfiumWasmUrl from "@embedpdf/pdfium/pdfium.wasm?url"
 
 const PDFIUM_WASM_URL = new URL(pdfiumWasmUrl, import.meta.url).href
 
 let sharedEnginePromise: Promise<PdfEngine> | null = null
-const pdfDocumentCache = new Map<string, Promise<PdfDocumentObject>>()
-const thumbnailUrlCache = new Map<string, Promise<string | null>>()
-
 export function loadSharedPdfEngine() {
   sharedEnginePromise ??= import("@embedpdf/engines/pdfium-worker-engine").then(
-    ({ createPdfiumEngine }) => createPdfiumEngine(PDFIUM_WASM_URL, {})
+    ({ createPdfiumEngine }) => createPdfiumEngine(PDFIUM_WASM_URL, { fontFallback: null })
   )
 
   return sharedEnginePromise
 }
 
-export async function loadPdfDocument(url: string) {
-  let documentPromise = pdfDocumentCache.get(url)
-
-  if (!documentPromise) {
-    documentPromise = loadSharedPdfEngine().then((engine) =>
-      engine
-        .openDocumentUrl(
-          { id: url, url },
-          { mode: url.startsWith("blob:") ? "full-fetch" : "auto" }
-        )
-        .toPromise()
-    )
-    pdfDocumentCache.set(url, documentPromise)
+let engineUsers = 0
+export function retainSharedPdfEngine() {
+  engineUsers++
+  return () => {
+    engineUsers--
+    // Defer past React's cleanup/setup cycle when switching books.
+    setTimeout(() => {
+      if (engineUsers || !sharedEnginePromise) return
+      const previous = sharedEnginePromise
+      sharedEnginePromise = null
+      void previous.then(engine => engine.destroy?.().toPromise()).catch(() => {})
+    }, 0)
   }
-
-  return documentPromise
-}
-
-export async function getPdfPageCount(url: string) {
-  return (await loadPdfDocument(url)).pageCount
-}
-
-export function renderPdfThumbnailUrl({
-  dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1,
-  pageIndex,
-  url,
-  width,
-}: {
-  dpr?: number
-  pageIndex: number
-  url: string
-  width: number
-}) {
-  const cacheKey = `${url}#${pageIndex}@${width}x${dpr}`
-  let thumbnailPromise = thumbnailUrlCache.get(cacheKey)
-
-  if (!thumbnailPromise) {
-    thumbnailPromise = (async () => {
-      const [engine, document] = await Promise.all([
-        loadSharedPdfEngine(),
-        loadPdfDocument(url),
-      ])
-      const page = document.pages[pageIndex]
-
-      if (!page) return null
-
-      const blob = await engine
-        .renderThumbnail(document, page, {
-          dpr,
-          imageType: "image/png",
-          scaleFactor: width / page.size.width,
-          withAnnotations: true,
-        })
-        .toPromise()
-
-      return URL.createObjectURL(blob)
-    })()
-    thumbnailUrlCache.set(cacheKey, thumbnailPromise)
-  }
-
-  return thumbnailPromise
 }

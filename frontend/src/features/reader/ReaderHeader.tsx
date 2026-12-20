@@ -9,6 +9,8 @@ type ReaderHeaderProps = {
   currentChapterTitle: string | null
   hasChapters: boolean
   onToggleChapters: () => void
+  modeSelector: ReactNode
+  pdfControls: ReactNode
   actions?: ReactNode
   settings?: ReactNode
 }
@@ -21,6 +23,8 @@ export function ReaderHeader({
   currentChapterTitle,
   hasChapters,
   onToggleChapters,
+  modeSelector,
+  pdfControls,
   actions,
   settings,
 }: ReaderHeaderProps) {
@@ -52,6 +56,7 @@ export function ReaderHeader({
         className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-sophia-text-muted transition-colors hover:bg-sophia-bg hover:text-sophia-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sophia-primary"
         onClick={goToLibrary}
         aria-label="Back to library"
+        title="Back to library"
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -76,22 +81,23 @@ export function ReaderHeader({
       <div className="min-w-0 flex-1">
         <p
           className="m-0 truncate text-sm font-semibold leading-tight text-sophia-text"
+          dir="auto"
           title={title}
         >
           {title}
           {author ? (
-            <span className="font-normal text-sophia-text-muted"> — {author}</span>
+            <span className="hidden font-normal text-sophia-text-muted xl:inline"> — {author}</span>
           ) : null}
         </p>
       </div>
 
-      {/* Page and chapter status — hidden on very small screens */}
-      <p className="m-0 hidden shrink-0 text-xs text-sophia-text-muted lg:block">
-        {statusText}
-      </p>
-
-      {actions}
-      {settings}
+      {!pdfControls && <p className="reader-page-label">{statusText}</p>}
+      {modeSelector}
+      {pdfControls}
+      <div className="reader-utilities">
+        {actions}
+        {settings}
+      </div>
 
       {/* Chapter toggle for mobile/tablet — only when chapters exist */}
       {hasChapters ? (

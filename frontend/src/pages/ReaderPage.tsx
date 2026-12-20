@@ -1,13 +1,18 @@
+import './reader.css'
+import type { PdfDocumentObject } from '@embedpdf/models'
+import { bookCover } from '../local/covers'
+import { recolorHighlight } from '../features/reader/highlights/highlight.api'
+import { changeBook } from '../books/api'
+import { exportMarkdown } from '../local/markdown'
+import { Bookmarks } from '../features/reader/Bookmarks'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ZoomMode } from '@embedpdf/plugin-zoom/react'
 import {
-  BooksApiError,
   fetchBookPdfBlob,
   getReadingContent,
   getReaderData,
   type ReadingContentResponse,
   type ReaderChapter,
-  type ReaderDataResponse,
   type UpdateReadingProgressPayload,
 } from '../books'
 import { navigate } from '../routing/navigation'
@@ -54,7 +59,6 @@ import {
 import { findChapterForPage, sortChapters } from '../features/reader/reader.utils'
 import type { ReaderState } from '../features/reader/reader.types'
 import { useReadingProgress } from '../features/reader/use-reading-progress'
-import { useReadingSession } from '../features/reader/sessions'
 import { useReaderFullscreen } from '../features/reader/use-reader-fullscreen'
 import {
   ReaderSelectionToolbar,
@@ -79,14 +83,10 @@ type ReaderPageProps = {
   userBookId: string
 }
 
-function createReaderLoginRedirect(userBookId: string): string {
-  return `/login?redirectTo=${encodeURIComponent(`/reader/${userBookId}`)}`
-}
-
 type PdfState =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'ready'; blobUrl: string }
+  | { status: 'ready'; blobUrl: string; sourceBytes: number }
   | { status: 'error'; message: string }
 
 type ReadingContentState =
@@ -151,7 +151,17 @@ function getSelectionPreviewKey(selection: ReaderSelection): string {
   ])
 }
 
+function mostlyArabic(pages: { text: string }[]) {
+  let sample = ''
+  for (const page of pages) {
+    sample += page.text.slice(0, 2000 - sample.length)
+    if (sample.length >= 2000) break
+  }
+  return (sample.match(/\p{Script=Arabic}/gu) ?? []).length > (sample.match(/\p{Script=Latin}/gu) ?? []).length
+}
+
 export function ReaderPage({ userBookId }: ReaderPageProps) {
+  const [toolbarTarget, setToolbarTarget] = useState<HTMLDivElement | null>(null)
   const [readerState, setReaderState] = useState<ReaderState>({ status: 'loading' })
   const [pdfState, setPdfState] = useState<PdfState>({ status: 'idle' })
   const [pdfLoadRequested, setPdfLoadRequested] = useState(false)
@@ -160,6 +170,8 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
   const [readingContentState, setReadingContentState] =
     useState<ReadingContentState>({ status: 'idle' })
   const [readingContentRequested, setReadingContentRequested] = useState(false)
+  // A different book's reflow choice must never block opening a scan.
+  const readerMode: ReaderMode = readingContentRequested ? 'reading' : 'pdf'
   const [readingContentLoadAttempt, setReadingContentLoadAttempt] = useState(0)
   const [currentPage, setCurrentPage] = useState(1)
   const [viewerPageCount, setViewerPageCount] = useState<number | null>(null)
@@ -230,7 +242,7 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
     dismissSelectionError,
     reportSelectionError: reportReaderSelectionError,
   } = useReaderSelection({
-    mode: preferences.readerMode,
+    mode: readerMode,
     userBookId,
     bookId: selectionBookId,
     clearNativeSelection: clearNativeReaderSelection,
@@ -270,28 +282,6 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
     enterFullscreen,
   } = useReaderFullscreen({
     onFullscreenChange: handleFullscreenChange,
-  })
-  const currentSessionChapterId = findChapterForPage(
-    readerChapters,
-    currentPage,
-  )?.id ?? null
-  const activeReadingSurfaceReady = preferences.readerMode === 'pdf'
-    ? pdfState.status === 'ready' && isPdfPageRendered
-    : readingContentState.status === 'ready'
-  const sessionCanStart =
-    readerState.status === 'ready' &&
-    !preferencesLoading &&
-    readerElement !== null &&
-    activeReadingSurfaceReady
-  const {
-    error: readingSessionError,
-  } = useReadingSession({
-    canStart: sessionCanStart,
-    userBookId,
-    currentPage,
-    currentChapterId: currentSessionChapterId,
-    readerMode: preferences.readerMode,
-    readerElement,
   })
   const reportSelectionError = useCallback((message: string) => {
     previewSelectionKeyRef.current = null
@@ -439,6 +429,11 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
     clearHighlightMutationError()
   }, [clearHighlightMutationError, dismissSelectionError])
 
+  const pendingRegion = useRef<{ pageNumber: number; x: number; y: number } | undefined>(undefined)
+  const manualDirection = useRef(false)
+  const [direction, setDirection] = useState<'ltr' | 'rtl'>('ltr')
+  const [toolError, setToolError] = useState('')
+
   const renderPdfHighlights = useCallback(
     (overlayProps: PDFViewerPageOverlayProps) => (
       <PdfHighlightsOverlay
@@ -492,12 +487,8 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
       return
     }
 
-    if (preferences.readerMode === 'pdf') {
-      setPdfLoadRequested(true)
-    } else {
-      setReadingContentRequested(true)
-    }
-  }, [preferences.readerMode, preferencesLoading])
+    setPdfLoadRequested(true)
+  }, [preferencesLoading])
 
   // Load reader data
   useEffect(() => {
@@ -516,6 +507,7 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
 
       try {
         const data = await getReaderData(userBookId)
+        if (isMounted) setDirection(data.book.direction ?? (/^ar(?:$|-)/i.test(data.book.language) ? 'rtl' : 'ltr'))
 
         if (isMounted) {
           setReaderState({ status: 'ready', data })
@@ -527,19 +519,6 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
         }
       } catch (error) {
         if (!isMounted) {
-          return
-        }
-
-        if (error instanceof BooksApiError && error.status === 401) {
-          navigate(createReaderLoginRedirect(userBookId), { replace: true })
-          return
-        }
-
-        if (error instanceof BooksApiError && error.status === 409) {
-          setReaderState({
-            status: 'not-ready',
-            message: error.message,
-          })
           return
         }
 
@@ -568,12 +547,12 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
     const controller = new AbortController()
     let createdBlobUrl: string | null = null
 
-    async function loadPdf(data: ReaderDataResponse) {
+    async function loadPdf() {
       setPdfState({ status: 'loading' })
       setIsPdfPageRendered(false)
 
       try {
-        const blob = await fetchBookPdfBlob(data.book.pdfUrl, {
+        const blob = await fetchBookPdfBlob(userBookId, {
           signal: controller.signal,
         })
 
@@ -585,7 +564,7 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
 
         createdBlobUrl = url
         blobUrlRef.current = url
-        setPdfState({ status: 'ready', blobUrl: url })
+        setPdfState({ status: 'ready', blobUrl: url, sourceBytes: blob.size })
       } catch (error) {
         if (!isMounted) {
           return
@@ -596,20 +575,15 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
           return
         }
 
-        if (error instanceof BooksApiError && error.status === 401) {
-          navigate(createReaderLoginRedirect(userBookId), { replace: true })
-          return
-        }
-
-        reportPdfFailure('PDF download failed', error)
+        reportPdfFailure('Local PDF read failed', error)
         setPdfState({
           status: 'error',
-          message: 'The PDF file could not be downloaded. Please try again.',
+          message: 'Could not open the local PDF. Try again or restore a backup.',
         })
       }
     }
 
-    void loadPdf(readerState.data)
+    void loadPdf()
 
     return () => {
       isMounted = false
@@ -626,7 +600,17 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
   }, [pdfLoadAttempt, pdfLoadRequested, readerState, userBookId])
 
   useEffect(() => {
-    if (readerState.status !== 'ready' || !readingContentRequested) {
+    if (readerState.status !== 'ready' || !isPdfPageRendered || readingContentRequested ||
+      manualDirection.current || readerState.data.book.direction || /^ar(?:$|-)/i.test(readerState.data.book.language)) return
+    const controller = new AbortController()
+    void viewerRef.current?.extractPages(controller.signal, 3).then(pages => {
+      if (!controller.signal.aborted && !manualDirection.current && mostlyArabic(pages)) setDirection('rtl')
+    }).catch(() => { /* Text sampling is optional for image-only documents. */ })
+    return () => controller.abort()
+  }, [readerState, isPdfPageRendered, readingContentRequested])
+
+  useEffect(() => {
+    if (readerState.status !== 'ready' || !readingContentRequested || !isPdfPageRendered) {
       return
     }
 
@@ -637,9 +621,9 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
       setReadingContentState({ status: 'loading' })
 
       try {
-        const data = await getReadingContent(userBookId, {
-          signal: controller.signal,
-        })
+        const viewer = viewerRef.current
+        if (!viewer) throw new Error('Open the Original PDF first.')
+        const data = await getReadingContent(userBookId, await viewer.extractPages(controller.signal))
 
         if (!isMounted) {
           return
@@ -651,6 +635,10 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
         ]
         const hasReadableText = pages.some((page) => page.text.trim().length > 0)
 
+        if (!manualDirection.current && hasReadableText && readerState.status === 'ready' && !readerState.data.book.direction &&
+          !/^ar(?:$|-)/i.test(readerState.data.book.language)) {
+          if (mostlyArabic(pages)) setDirection('rtl')
+        }
         setReadingContentState(
           hasReadableText ? { status: 'ready', data } : { status: 'unavailable' },
         )
@@ -660,11 +648,6 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
         }
 
         if (error instanceof DOMException && error.name === 'AbortError') {
-          return
-        }
-
-        if (error instanceof BooksApiError && error.status === 401) {
-          navigate(createReaderLoginRedirect(userBookId), { replace: true })
           return
         }
 
@@ -684,7 +667,7 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
       isMounted = false
       controller.abort()
     }
-  }, [readingContentLoadAttempt, readingContentRequested, readerState, userBookId])
+  }, [readingContentLoadAttempt, readingContentRequested, readerState, userBookId, isPdfPageRendered])
 
   useEffect(() => {
     if (
@@ -698,15 +681,16 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
     progressAppliedRef.current = true
 
     if (progressLoadState.status === 'ready' && pageChangeVersionRef.current === 0) {
+      const linkedPage = Number(new URLSearchParams(location.search).get("page"))
       const restoredPage = clampReaderPage(
-        progressLoadState.progress.currentPage,
+        linkedPage > 0 ? linkedPage : progressLoadState.progress.currentPage,
         readerState.data.book.pageCount,
       )
 
       currentPageRef.current = restoredPage
       setCurrentPage(restoredPage)
 
-      if (preferences.readerMode === 'pdf') {
+      if (readerMode === 'pdf') {
         pendingPdfPageRef.current = restoredPage
         viewerRef.current?.scrollToPage(restoredPage, { behavior: 'auto' })
       } else {
@@ -715,7 +699,7 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
     }
 
     progressReadyToSaveRef.current = true
-  }, [preferences.readerMode, progressLoadState, readerState])
+  }, [readerMode, progressLoadState, readerState])
 
   // Cleanup blob URL on unmount
   useEffect(() => {
@@ -780,7 +764,12 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
   }, [clearSelection, queueCurrentProgress, selection])
 
   const handleDocumentLoadSuccess = useCallback(
-    (numPages: number) => {
+    (numPages: number, document: PdfDocumentObject) => {
+      if (readerState.status === 'ready') {
+        void bookCover(readerState.data.book.mediaId ?? userBookId, document).catch(() => {
+          // The shelf can retry this optional cache independently.
+        })
+      }
       setViewerPageCount(numPages)
       const targetPage = pendingPdfPageRef.current ?? currentPage
 
@@ -791,8 +780,13 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
         })
       })
     },
-    [currentPage],
+    [currentPage, readerState, userBookId],
   )
+
+  useEffect(() => {
+    if (readerState.status !== 'ready' || !viewerPageCount || readerState.data.book.pageCount === viewerPageCount) return
+    void changeBook(userBookId, { pageCount: viewerPageCount }).catch(error => setToolError(error.message))
+  }, [viewerPageCount, readerState, userBookId])
 
   const handleDocumentLoadError = useCallback((error: Error) => {
     reportPdfFailure('PDF document load failed', error)
@@ -846,20 +840,6 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
     [reportSelectionError],
   )
 
-  // Chapter navigation — scrolls the Extend UI viewer to a page
-  const handleSelectChapter = useCallback(
-    (pageStart: number) => {
-      clearSelection()
-
-      if (preferences.readerMode === 'reading') {
-        reflowedReaderRef.current?.scrollToPage(pageStart)
-      } else {
-        viewerRef.current?.scrollToPage(pageStart)
-      }
-    },
-    [clearSelection, preferences.readerMode],
-  )
-
   const toggleChapterDrawer = useCallback(() => {
     setChapterDrawerOpen((prev) => !prev)
   }, [])
@@ -877,7 +857,7 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
 
   const handleReaderModeChange = useCallback(
     (mode: ReaderMode) => {
-      if (mode === preferences.readerMode) {
+      if (mode === readerMode) {
         return
       }
 
@@ -891,28 +871,66 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
       if (mode === 'pdf') {
         pendingPdfPageRef.current = currentPageRef.current
         setPdfLoadRequested(true)
-        setIsPdfPageRendered(false)
+        setReadingContentRequested(false)
       } else {
-        pendingPdfPageRef.current = currentPageRef.current
+        pendingPdfPageRef.current = null
         setReadingContentRequested(true)
       }
-
-      updatePreferences({ readerMode: mode })
     },
     [
       clearSelection,
       flushProgress,
-      preferences.readerMode,
+      readerMode,
       queueCurrentProgress,
-      updatePreferences,
     ],
   )
+
+  const handleSelectChapter = useCallback((page: number) => {
+    clearSelection()
+    if (readerMode === 'pdf') {
+      viewerRef.current?.scrollToPage(page)
+    } else if (readingContentState.status === 'ready' && (
+      readingContentState.data.unassignedPages.some(item => item.pageNumber === page) ||
+      readingContentState.data.chapters.some(chapter => chapter.pages.some(item => item.pageNumber === page))
+    )) {
+      reflowedReaderRef.current?.scrollToPage(page)
+    } else {
+      handleReaderModeChange('pdf')
+      pendingPdfPageRef.current = page
+    }
+  }, [clearSelection, readerMode, readingContentState, handleReaderModeChange])
+
+  // The PDF stays mounted while reflow is visible. Its load callback won't fire again.
+  const pendingReflow = useRef<{ id: string; block: string | null; page: number } | null>(null)
+  useEffect(() => {
+    if (!isPdfPageRendered) return
+    if (readerMode === 'reading') {
+      pendingPdfPageRef.current = null
+      const target = pendingReflow.current
+      if (target && reflowedReaderRef.current) {
+        pendingReflow.current = null
+        reflowedReaderRef.current.scrollToHighlight(target.id, target.block, target.page)
+      }
+      return
+    }
+    pendingReflow.current = null
+    const page = pendingPdfPageRef.current
+    if (page === null) return
+    const frame = requestAnimationFrame(() => {
+      const region = pendingRegion.current
+      pendingRegion.current = undefined
+      if (region?.pageNumber === page) viewerRef.current?.scrollToRegion(page, region)
+      else viewerRef.current?.scrollToPage(page, { behavior: 'auto' })
+      pendingPdfPageRef.current = null
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [readerMode, isPdfPageRendered, readingContentState.status])
 
   const handleNavigateHighlight = useCallback((highlight: ReaderHighlight) => {
     clearSelection()
     setActiveHighlightId(highlight.id)
 
-    if (preferences.readerMode === 'reading') {
+    if (readerMode === 'reading') {
       const restored = reflowedReaderRef.current?.scrollToHighlight(
         highlight.id,
         highlight.sourceBlockId,
@@ -920,13 +938,26 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
       ) ?? false
 
       if (!restored) {
-        setHighlightNotice('This highlight could not be located in the current reading view.')
+        if (highlight.mode === 'pdf') {
+          pendingRegion.current = highlight.pdfRects.find(rect => rect.pageNumber === highlight.pageStart)
+          handleReaderModeChange('pdf')
+          pendingPdfPageRef.current = highlight.pageStart
+        } else {
+          setHighlightNotice('This highlight could not be located in the current reading view.')
+        }
       }
       return
     }
 
-    viewerRef.current?.scrollToPage(highlight.pageStart)
-  }, [clearSelection, preferences.readerMode])
+    if (highlight.mode === 'reading') {
+      pendingReflow.current = { id: highlight.id, block: highlight.sourceBlockId, page: highlight.pageStart }
+      handleReaderModeChange('reading')
+      return
+    }
+    const region = highlight.pdfRects.find(rect => rect.pageNumber === highlight.pageStart)
+    if (region) viewerRef.current?.scrollToRegion(highlight.pageStart, region)
+    else viewerRef.current?.scrollToPage(highlight.pageStart)
+  }, [clearSelection, handleReaderModeChange, readerMode])
 
   const handleDeleteHighlight = useCallback(async (highlightId: string) => {
     await removeHighlight(highlightId)
@@ -1038,7 +1069,7 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
     if (noteEditorState.mode === 'create') {
       await saveNote({ content, source: noteEditorState.source })
     } else {
-      await saveNoteUpdate(noteEditorState.note.id, content)
+      await saveNoteUpdate(noteEditorState.note.id, content, noteEditorState.note.updatedAt)
     }
 
     setNoteEditorState(null)
@@ -1080,17 +1111,50 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
       return
     }
 
-    if (preferences.readerMode === 'reading') {
-      reflowedReaderRef.current?.scrollToPage(note.pageStart)
+    if (note.anchor?.mode === 'pdf') {
+      const region = note.anchor.pdfRects.find(rect => rect.pageNumber === note.pageStart)
+      if (readerMode === 'reading') {
+        pendingRegion.current = region
+        handleReaderModeChange('pdf')
+        pendingPdfPageRef.current = note.pageStart
+      } else if (region) viewerRef.current?.scrollToRegion(note.pageStart, region)
+      else viewerRef.current?.scrollToPage(note.pageStart)
+    } else if (note.anchor?.mode === 'reading') {
+      if (readerMode === 'reading') {
+        reflowedReaderRef.current?.scrollToHighlight(note.id, note.anchor.sourceBlockId, note.pageStart)
+      } else {
+        pendingReflow.current = { id: note.id, block: note.anchor.sourceBlockId, page: note.pageStart }
+        handleReaderModeChange('reading')
+      }
     } else {
-      viewerRef.current?.scrollToPage(note.pageStart)
+      handleSelectChapter(note.pageStart)
     }
   }, [
     clearSelection,
     handleNavigateHighlight,
+    handleSelectChapter,
+    handleReaderModeChange,
     highlights,
-    preferences.readerMode,
+    readerMode,
   ])
+
+  const followedLink = useRef(false)
+  useEffect(() => {
+    if (followedLink.current || !isPdfPageRendered || notesLoading || highlightsLoading) return
+    if (readerMode === 'reading' && !reflowedReaderRef.current && readingContentState.status !== 'unavailable' && readingContentState.status !== 'error') return
+    const id = new URLSearchParams(location.search).get('item')
+    if (!id) return
+    const note = notes.find(item => item.id === id)
+    const mark = highlights.find(item => item.id === id)
+    if (note) {
+      followedLink.current = true
+      handleNavigateNote(note)
+      handleOpenAnnotations({ tab: 'notes', noteId: note.id })
+    } else if (mark) {
+      followedLink.current = true
+      handleNavigateHighlight(mark)
+    }
+  }, [notes, highlights, notesLoading, highlightsLoading, readerMode, readingContentState.status, isPdfPageRendered, handleNavigateNote, handleNavigateHighlight, handleOpenAnnotations])
 
   function handleRetryPdf() {
     setViewerPageCount(null)
@@ -1120,7 +1184,7 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
   // --- Loading state ---
   if (readerState.status === 'loading') {
     return (
-      <main className={`${readerMoodClass} flex h-svh flex-col bg-sophia-bg text-sophia-text`}>
+      <main className={`${readerMoodClass} flex min-h-0 flex-1 flex-col bg-sophia-bg text-sophia-text`}>
         <div className="flex h-14 shrink-0 items-center border-b border-sophia-border bg-sophia-surface px-4">
           <p className="m-0 text-sm font-semibold text-sophia-text-muted">Sophia Reader</p>
         </div>
@@ -1140,9 +1204,9 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
   }
 
   // --- Error / Not Ready states ---
-  if (readerState.status === 'error' || readerState.status === 'not-ready') {
+  if (readerState.status === 'error') {
     return (
-      <main className={`${readerMoodClass} flex h-svh flex-col bg-sophia-bg text-sophia-text`}>
+      <main className={`${readerMoodClass} flex min-h-0 flex-1 flex-col bg-sophia-bg text-sophia-text`}>
         <div className="flex h-14 shrink-0 items-center border-b border-sophia-border bg-sophia-surface px-4">
           <button
             type="button"
@@ -1169,9 +1233,7 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
         <div className="grid flex-1 place-items-center px-5 text-center" role="alert">
           <div className="grid max-w-[460px] justify-items-center gap-4">
             <h1 className="m-0 text-2xl font-semibold tracking-normal text-sophia-text">
-              {readerState.status === 'not-ready'
-                ? 'This book is not ready yet.'
-                : 'We could not open this book.'}
+              We could not open this book.
             </h1>
             <p className="m-0 text-sm leading-6 text-sophia-text-muted">
               {readerState.message}
@@ -1195,16 +1257,25 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
   const hasChapters = chapters.length > 0
   const activeChapter = findChapterForPage(chapters, currentPage)
   const effectivePageCount = viewerPageCount ?? book.pageCount
+  const annotationsButton = (
+    <AnnotationsTrigger
+      open={annotationsPanelOpen}
+      count={highlights.length + notes.length}
+      hasError={Boolean(highlightsLoadError || highlightMutationError || notesLoadError || noteMutationError)}
+      onClick={() => annotationsPanelOpen ? closeAnnotationsPanel() : handleOpenAnnotations()}
+    />
+  )
 
   return (
     <PortalContainerProvider container={readerElement}>
       <main
         ref={readerRootRef}
-        className={`${readerMoodClass} reader-root flex h-svh flex-col overflow-hidden bg-sophia-bg text-sophia-text`}
+        className={`${readerMoodClass} reader-root flex min-h-0 flex-1 flex-col overflow-hidden bg-sophia-bg text-sophia-text`}
         data-fullscreen={isFullscreen ? 'true' : 'false'}
         data-reader-root
       >
         <PdfReadingMoodFilters />
+        {toolError && <p role="alert" className="px-4 py-2 text-sm">{toolError}</p>}
         {/* Reader header */}
         <ReaderHeader
           title={book.title}
@@ -1214,18 +1285,12 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
           currentChapterTitle={activeChapter?.title ?? null}
           hasChapters={hasChapters}
           onToggleChapters={toggleChapterDrawer}
+          modeSelector={<ReaderModeToggle mode={readerMode} disabled={preferencesLoading} onChange={handleReaderModeChange} />}
+          pdfControls={readerMode === 'pdf' ? <div ref={setToolbarTarget} className="pdf-tools-host" /> : null}
           actions={
             <>
-              <AnnotationsTrigger
-                count={highlights.length + notes.length}
-                hasError={Boolean(
-                  highlightsLoadError ||
-                  highlightMutationError ||
-                  notesLoadError ||
-                  noteMutationError
-                )}
-                onClick={() => handleOpenAnnotations()}
-              />
+              <Bookmarks bookId={userBookId} page={currentPage} onNavigate={handleSelectChapter} />
+              {readerMode === 'reading' && annotationsButton}
               {fullscreenSupported && !isFullscreen ? (
                 <ReaderFullscreenToggle
                   onEnter={enterFullscreen}
@@ -1235,7 +1300,12 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
           }
           settings={
             <ReaderPreferencesPanel
-              preferences={preferences}
+              direction={direction}
+              onDirectionChange={value => {
+                manualDirection.current = true
+                void changeBook(userBookId, { direction: value }).then(() => setDirection(value), error => setToolError(error.message))
+              }}
+              preferences={{ ...preferences, readerMode }}
               loading={preferencesLoading}
               saving={preferencesSaving}
               error={preferencesError}
@@ -1246,48 +1316,12 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
           }
         />
 
-        {isFullscreen ? (
-          <div className="fixed right-[max(1rem,env(safe-area-inset-right))] top-[max(1.5rem,calc(env(safe-area-inset-top)+0.5rem))] z-40 sm:top-[max(2rem,calc(env(safe-area-inset-top)+0.5rem))] lg:top-[max(3rem,calc(env(safe-area-inset-top)+0.5rem))]">
-            <AnnotationsTrigger
-              count={highlights.length + notes.length}
-              hasError={Boolean(
-                highlightsLoadError ||
-                highlightMutationError ||
-                notesLoadError ||
-                noteMutationError
-              )}
-              className="border border-sophia-border bg-sophia-surface shadow-lg"
-              onClick={() => handleOpenAnnotations()}
-            />
-          </div>
-        ) : null}
-
-        <div
-          className="flex shrink-0 justify-center border-b border-sophia-border bg-sophia-surface px-3 py-2"
-          data-reader-mode-selector
-        >
-          <ReaderModeToggle
-            mode={preferences.readerMode}
-            disabled={preferencesLoading}
-            onChange={handleReaderModeChange}
-          />
-        </div>
-
         {progressLoadState.status === 'error' || progressSaveError ? (
           <p
             className="m-0 shrink-0 border-b border-sophia-border bg-sophia-surface px-4 py-2 text-center text-xs text-sophia-text-muted"
             role="status"
           >
             {progressSaveError ?? 'Your saved position could not be restored. Reading starts here.'}
-          </p>
-        ) : null}
-
-        {readingSessionError ? (
-          <p
-            className="m-0 shrink-0 border-b border-sophia-border bg-sophia-surface px-4 py-2 text-center text-xs text-sophia-text-muted"
-            role="status"
-          >
-            {readingSessionError}
           </p>
         ) : null}
 
@@ -1337,8 +1371,8 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
               </div>
             ) : null}
 
-            {!preferencesLoading && preferences.readerMode === 'pdf' ? (
-              <>
+            {!preferencesLoading ? (
+              <div className={readerMode === 'reading' && isPdfPageRendered ? 'hidden' : 'h-full'}>
                 {pdfState.status === 'loading' || pdfState.status === 'idle' ? (
                   <div className="grid h-full place-items-center">
                     <div className="grid justify-items-center gap-4" role="status">
@@ -1386,12 +1420,16 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
                   <PDFViewer
                     ref={viewerRef}
                     src={pdfState.blobUrl}
+                    sourceBytes={pdfState.sourceBytes}
                     defaultZoom={viewerZoom}
                     fileName={book.title}
+                    toolbarTarget={toolbarTarget}
+                    toolbarActions={annotationsButton}
+                    showToolbar={readerMode === 'pdf'}
                     showDownload={false}
                     showUpload={false}
                     showRotateControls={false}
-                    onActivePageChange={handleActivePageChange}
+                    onActivePageChange={readerMode === 'pdf' ? handleActivePageChange : undefined}
                     onDocumentLoadError={handleDocumentLoadError}
                     onDocumentLoadSuccess={handleDocumentLoadSuccess}
                     onPageRenderError={handlePageRenderError}
@@ -1418,10 +1456,10 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
                     </div>
                   </div>
                 ) : null}
-              </>
+              </div>
             ) : null}
 
-            {!preferencesLoading && preferences.readerMode === 'reading' ? (
+            {!preferencesLoading && readerMode === 'reading' ? (
               <>
                 {readingContentState.status === 'loading' ||
                 readingContentState.status === 'idle' ? (
@@ -1442,8 +1480,9 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
                   <ReflowedReadingMode
                     ref={reflowedReaderRef}
                     content={readingContentState.data}
+                    direction={direction}
                     initialPage={currentPage}
-                    preferences={preferences}
+                    preferences={{ ...preferences, readerMode }}
                     highlights={highlights}
                     preview={highlightPreview}
                     activeHighlightId={activeHighlightId}
@@ -1463,7 +1502,7 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
                       <p className="m-0 text-sm leading-6 text-sophia-text-muted">
                         {readingContentState.status === 'error'
                           ? readingContentState.message
-                          : 'This book does not have extracted text yet. You can continue using the original PDF.'}
+                          : 'This PDF has no selectable text. You can read the original pages and bookmark them.'}
                       </p>
                       <div className="flex flex-wrap justify-center gap-3">
                         {readingContentState.status === 'error' ? (
@@ -1489,6 +1528,38 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
               </>
             ) : null}
           </div>
+          <AnnotationPanel
+            isOpen={annotationsPanelOpen}
+            activeTab={annotationsPanelTab}
+            onExport={() => exportMarkdown(userBookId, book.title)}
+            selectedNoteId={annotationsPanelNoteId}
+            highlights={highlights}
+            notes={notes}
+            chapters={chapters}
+            currentPage={currentPage}
+            currentChapter={activeChapter}
+            activeHighlightId={activeHighlightId}
+            highlightsLoading={highlightsLoading}
+            notesLoading={notesLoading}
+            highlightsError={highlightsLoadError ?? highlightMutationError}
+            notesError={notesLoadError ?? noteMutationError}
+            deletingHighlightIds={deletingHighlightIds}
+            deletingNoteIds={deletingNoteIds}
+            onClose={closeAnnotationsPanel}
+            onSelectTab={selectAnnotationsTab}
+            onSelectNote={selectAnnotationNote}
+            onRetryHighlights={handleRetryHighlights}
+            onRetryNotes={handleRetryNotes}
+            onNavigateHighlight={handleNavigateHighlight}
+            onNavigateNote={handleNavigateNote}
+            onAddHighlightNote={handleAddNoteToHighlight}
+            onAddPageNote={handleAddPageNote}
+            onAddChapterNote={handleAddChapterNote}
+            onAddBookNote={handleAddBookNote}
+            onEditNote={handleEditNote}
+            onDeleteHighlight={handleDeleteHighlight}
+            onDeleteNote={handleDeleteNote}
+          />
         </div>
 
         {/* Mobile chapter drawer */}
@@ -1500,41 +1571,12 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
           onSelectChapter={handleSelectChapter}
         />
 
-        <AnnotationPanel
-          isOpen={annotationsPanelOpen}
-          activeTab={annotationsPanelTab}
-          selectedNoteId={annotationsPanelNoteId}
-          highlights={highlights}
-          notes={notes}
-          chapters={chapters}
-          currentPage={currentPage}
-          currentChapter={activeChapter}
-          activeHighlightId={activeHighlightId}
-          highlightsLoading={highlightsLoading}
-          notesLoading={notesLoading}
-          highlightsError={highlightsLoadError ?? highlightMutationError}
-          notesError={notesLoadError ?? noteMutationError}
-          deletingHighlightIds={deletingHighlightIds}
-          deletingNoteIds={deletingNoteIds}
-          onClose={closeAnnotationsPanel}
-          onSelectTab={selectAnnotationsTab}
-          onSelectNote={selectAnnotationNote}
-          onRetryHighlights={handleRetryHighlights}
-          onRetryNotes={handleRetryNotes}
-          onNavigateHighlight={handleNavigateHighlight}
-          onNavigateNote={handleNavigateNote}
-          onAddHighlightNote={handleAddNoteToHighlight}
-          onAddPageNote={handleAddPageNote}
-          onAddChapterNote={handleAddChapterNote}
-          onAddBookNote={handleAddBookNote}
-          onEditNote={handleEditNote}
-          onDeleteHighlight={handleDeleteHighlight}
-          onDeleteNote={handleDeleteNote}
-        />
-
         {activeActionHighlight ? (
           <HighlightNoteActions
             highlight={activeActionHighlight}
+            onColor={color => {
+              void recolorHighlight(activeActionHighlight, color).then(refreshHighlights, error => setToolError(error.message))
+            }}
             noteCount={notesForHighlight(activeActionHighlight.id).length}
             onAddNote={handleAddHighlightNote}
             onOpenNotes={handleOpenHighlightNotes}

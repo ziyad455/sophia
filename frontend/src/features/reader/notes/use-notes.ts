@@ -3,7 +3,6 @@ import {
   createNote as createNoteRequest,
   deleteNote as deleteNoteRequest,
   getBookNotes,
-  NotesApiError,
   updateNote as updateNoteRequest,
 } from './note.api'
 import type { CreateNoteInput, ReaderNote } from './note.types'
@@ -24,9 +23,7 @@ function mutationMessage(
   error: unknown,
   action: 'create' | 'update' | 'delete',
 ): string {
-  if (error instanceof NotesApiError && error.status === 401) {
-    return 'Please sign in again to manage your notes.'
-  }
+  if (error instanceof Error && error.message) return error.message
 
   if (action === 'delete') {
     return 'We could not delete this note.'
@@ -119,12 +116,12 @@ export function useNotes({ enabled, userBookId }: UseNotesOptions) {
     }
   }, [userBookId])
 
-  const updateNote = useCallback(async (noteId: string, content: string) => {
+  const updateNote = useCallback(async (noteId: string, content: string, expectedUpdatedAt?: string) => {
     setUpdatingIds((current) => new Set(current).add(noteId))
     setMutationError(null)
 
     try {
-      const note = await updateNoteRequest(userBookId, noteId, content)
+      const note = await updateNoteRequest(userBookId, noteId, content, expectedUpdatedAt)
 
       setState((current) => current.userBookId === userBookId
         ? {
@@ -157,7 +154,9 @@ export function useNotes({ enabled, userBookId }: UseNotesOptions) {
     setMutationError(null)
 
     try {
-      await deleteNoteRequest(userBookId, noteId)
+      const existing = state.notes.find(item => item.id === noteId)
+      if (!existing) throw new Error('Reopen this note before deleting it.')
+      await deleteNoteRequest(userBookId, noteId, existing.updatedAt)
       setState((current) => current.userBookId === userBookId
         ? {
             status: 'ready',
@@ -176,7 +175,7 @@ export function useNotes({ enabled, userBookId }: UseNotesOptions) {
         return next
       })
     }
-  }, [userBookId])
+  }, [userBookId, state.notes])
 
   const refreshNotes = useCallback(() => {
     setLoadAttempt((attempt) => attempt + 1)

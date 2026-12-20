@@ -1,17 +1,10 @@
 import { ExternalLink, Eye, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import {
-  highlightColorLabel,
-  highlightColorValue,
-} from '../highlights/highlight.utils'
+import { highlightColorValue } from '../highlights/highlight.utils'
 import type { ReaderNote } from '../notes'
 import { noteCanNavigate } from '../notes/note.utils'
 import type { NoteAnnotationListItem } from './annotation.types'
-import {
-  noteLocationLabel,
-  noteTypeLabel,
-  noteWasEdited,
-} from './annotation.utils'
+import { noteLocationLabel, noteTypeLabel, noteWasEdited } from './annotation.utils'
 
 type NoteListItemProps = {
   item: NoteAnnotationListItem
@@ -22,14 +15,7 @@ type NoteListItemProps = {
   onDelete: (noteId: string) => Promise<void>
 }
 
-export function NoteListItem({
-  item,
-  deleting,
-  onNavigate,
-  onView,
-  onEdit,
-  onDelete,
-}: NoteListItemProps) {
+export function NoteListItem({ item, deleting, onNavigate, onView, onEdit, onDelete }: NoteListItemProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const { note, linkedHighlight } = item
   const location = noteLocationLabel(note)
@@ -44,40 +30,29 @@ export function NoteListItem({
 
   return (
     <article className="border-b border-sophia-border px-4 py-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="m-0 text-xs font-semibold text-sophia-primary">
-            {noteTypeLabel(note)}
-          </p>
-          <p className="mb-0 mt-1 text-xs leading-5 text-sophia-text-muted">
-            {location}
-          </p>
-        </div>
-        {noteWasEdited(note) ? (
-          <span className="shrink-0 rounded-full bg-sophia-bg px-2 py-1 text-[11px] font-semibold text-sophia-text-muted">
-            Edited
-          </span>
-        ) : null}
+      <div className="annotation-location">
+        <span>{location}</span>
+        <span>
+          {noteTypeLabel(note)}
+          {noteWasEdited(note) ? ' · Edited' : ''}
+        </span>
       </div>
 
-      {linkedHighlight ? (
-        <p className="mb-0 mt-2 inline-flex items-center gap-2 text-xs capitalize text-sophia-text-muted">
-          <span
-            className="h-3 w-3 rounded-[2px] border border-sophia-border"
-            style={{ backgroundColor: highlightColorValue(linkedHighlight.color) }}
-            aria-hidden="true"
-          />
-          Attached to a {highlightColorLabel(linkedHighlight.color)} highlight
-        </p>
-      ) : null}
-
       {note.quote ? (
-        <blockquote className="mb-0 mt-3 line-clamp-2 whitespace-pre-wrap border-l-2 border-sophia-border pl-3 text-xs italic leading-5 text-sophia-text-muted">
-          “{note.quote}”
+        <blockquote
+          dir="auto"
+          className="mt-3 line-clamp-3 whitespace-pre-wrap"
+          style={
+            {
+              '--quote-ink': linkedHighlight ? highlightColorValue(linkedHighlight.color) : undefined,
+            } as React.CSSProperties
+          }
+        >
+          {note.quote}
         </blockquote>
       ) : null}
 
-      <p className="mb-0 mt-3 line-clamp-3 whitespace-pre-wrap text-sm leading-6 text-sophia-text">
+      <p dir="auto" className="mb-0 mt-3 line-clamp-3 whitespace-pre-wrap text-sm leading-6 text-sophia-text">
         {note.content}
       </p>
 
@@ -108,7 +83,7 @@ export function NoteListItem({
           </div>
         </div>
       ) : (
-        <div className="mt-4 flex flex-wrap items-center gap-1">
+        <div className="annotation-actions">
           <button
             type="button"
             className="inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold text-sophia-text-muted hover:bg-sophia-bg hover:text-sophia-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sophia-primary"
@@ -142,7 +117,7 @@ export function NoteListItem({
             aria-label={`Delete ${noteTypeLabel(note).toLowerCase()}`}
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
-            Delete
+            <span className="sr-only">Delete</span>
           </button>
         </div>
       )}

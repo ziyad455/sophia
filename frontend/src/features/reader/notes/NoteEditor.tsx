@@ -123,8 +123,9 @@ export function NoteEditor({
 
     try {
       await onSave(content)
-    } catch {
-      setError('We could not save this note. Your text is still here.')
+    } catch (failure) {
+      const reason = failure instanceof Error ? failure.message : 'We could not save this note.'
+      setError(reason + ' Your text is still here.')
       textareaRef.current?.focus()
     }
   }

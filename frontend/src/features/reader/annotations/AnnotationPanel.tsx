@@ -1,10 +1,11 @@
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../components/ui/tooltip'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   BookOpen,
   ExternalLink,
   FileText,
-  List,
+  NotebookText,
   NotebookPen,
   Pencil,
   Plus,
@@ -14,10 +15,7 @@ import {
 } from 'lucide-react'
 import type { ReaderChapter } from '../../../books'
 import type { ReaderHighlight } from '../highlights'
-import {
-  highlightColorLabel,
-  highlightColorValue,
-} from '../highlights/highlight.utils'
+import { highlightColorValue } from '../highlights/highlight.utils'
 import type { ReaderNote } from '../notes'
 import { noteCanNavigate } from '../notes/note.utils'
 import { AnnotationList } from './AnnotationList'
@@ -34,47 +32,39 @@ import {
 type AnnotationsTriggerProps = {
   count: number
   hasError: boolean
-  className?: string
+  open: boolean
   onClick: () => void
 }
 
-export function AnnotationsTrigger({
-  count,
-  hasError,
-  className = '',
-  onClick,
-}: AnnotationsTriggerProps) {
+export function AnnotationsTrigger({ count, hasError, open, onClick }: AnnotationsTriggerProps) {
   return (
-    <button
-      type="button"
-      className={
-        'relative inline-flex h-9 shrink-0 items-center gap-2 rounded-md px-2.5 text-sm font-semibold text-sophia-text-muted transition-colors hover:bg-sophia-bg hover:text-sophia-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sophia-primary ' +
-        className
-      }
-      onClick={onClick}
-      aria-label={`Open annotations${count > 0 ? `, ${count} saved` : ''}`}
-      title="Annotations"
-    >
-      <List className="h-4 w-4" aria-hidden="true" />
-      <span className="hidden lg:inline">Annotations</span>
-      {count > 0 ? (
-        <span className="min-w-5 rounded-full bg-sophia-primary px-1.5 text-center text-[10px] font-bold leading-5 text-sophia-bg">
-          {count > 99 ? '99+' : count}
-        </span>
-      ) : null}
-      {hasError ? (
-        <span
-          className="absolute bottom-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-rose-500"
-          aria-hidden="true"
-        />
-      ) : null}
-    </button>
+    <TooltipProvider delay={300}>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <button
+              type="button"
+              className="reader-notebook"
+              aria-expanded={open}
+              aria-controls={open ? 'reader-annotations' : undefined}
+              aria-label={open ? 'Hide annotations' : `Open annotations${count ? `, ${count} saved` : ''}`}
+              onClick={onClick}
+            />
+          }
+        >
+          <NotebookText size={18} aria-hidden="true" />
+          {hasError && <span className="absolute right-1 top-1 size-1.5 rounded-full bg-rose-500" />}
+        </TooltipTrigger>
+        <TooltipContent side="bottom">Annotations</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   )
 }
 
 type AnnotationPanelProps = {
   isOpen: boolean
   activeTab: AnnotationTab
+  onExport: () => Promise<void>
   selectedNoteId: string | null
   highlights: ReaderHighlight[]
   notes: ReaderNote[]
@@ -115,10 +105,7 @@ type SourceErrorProps = {
 
 function SourceError({ message, retryLabel, onRetry }: SourceErrorProps) {
   return (
-    <div
-      className="flex items-center gap-3 border-b border-sophia-border px-4 py-3 text-sm"
-      role="status"
-    >
+    <div className="flex items-center gap-3 border-b border-sophia-border px-4 py-3 text-sm" role="status">
       <p className="m-0 min-w-0 flex-1 text-sophia-text-muted">{message}</p>
       <button
         type="button"
@@ -134,6 +121,7 @@ function SourceError({ message, retryLabel, onRetry }: SourceErrorProps) {
 }
 
 export function AnnotationPanel({
+  onExport,
   isOpen,
   activeTab,
   selectedNoteId,
@@ -164,7 +152,15 @@ export function AnnotationPanel({
   onDeleteHighlight,
   onDeleteNote,
 }: AnnotationPanelProps) {
+  const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 767px)').matches)
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 767px)')
+    const update = () => setCompact(media.matches)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
   const [addNoteMenuOpen, setAddNoteMenuOpen] = useState(false)
+  const [exportError, setExportError] = useState('')
   const [confirmingDetailDelete, setConfirmingDetailDelete] = useState(false)
   const panelRef = useRef<HTMLElement>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
@@ -172,15 +168,11 @@ export function AnnotationPanel({
     () => createAnnotationItems(activeTab, highlights, notes, chapters),
     [activeTab, chapters, highlights, notes],
   )
-  const selectedNote = selectedNoteId
-    ? notes.find((note) => note.id === selectedNoteId) ?? null
-    : null
+  const selectedNote = selectedNoteId ? (notes.find((note) => note.id === selectedNoteId) ?? null) : null
   const selectedLinkedHighlight = selectedNote?.highlightId
-    ? highlights.find((highlight) => highlight.id === selectedNote.highlightId) ?? null
+    ? (highlights.find((highlight) => highlight.id === selectedNote.highlightId) ?? null)
     : null
-  const selectedUpdatedDate = selectedNote
-    ? formatAnnotationDate(selectedNote.updatedAt)
-    : ''
+  const selectedUpdatedDate = selectedNote ? formatAnnotationDate(selectedNote.updatedAt) : ''
 
   useEffect(() => {
     if (!isOpen) {
@@ -217,6 +209,8 @@ export function AnnotationPanel({
         return
       }
 
+      if (!compact && !panelRef.current?.contains(target)) return
+
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopImmediatePropagation()
@@ -233,6 +227,7 @@ export function AnnotationPanel({
       }
 
       if (
+        !compact ||
         event.key !== 'Tab' ||
         !panelRef.current ||
         !target ||
@@ -241,9 +236,7 @@ export function AnnotationPanel({
         return
       }
 
-      const focusable = [
-        ...panelRef.current.querySelectorAll<HTMLElement>(focusableSelector),
-      ]
+      const focusable = [...panelRef.current.querySelectorAll<HTMLElement>(focusableSelector)]
 
       if (focusable.length === 0) {
         event.preventDefault()
@@ -265,7 +258,7 @@ export function AnnotationPanel({
 
     window.addEventListener('keydown', handleKeyDown, true)
     return () => window.removeEventListener('keydown', handleKeyDown, true)
-  }, [addNoteMenuOpen, isOpen, onClose, onSelectNote, selectedNoteId])
+  }, [addNoteMenuOpen, compact, isOpen, onClose, onSelectNote, selectedNoteId])
 
   if (!isOpen) {
     return null
@@ -300,19 +293,16 @@ export function AnnotationPanel({
   const showNotesError = notesError
 
   return (
-    <div className="fixed inset-0 z-[60]" data-annotations-surface>
-      <div
-        className="absolute inset-0 bg-black/45"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+    <div className="reader-notes" data-annotations-surface>
+      {compact && <div className="absolute inset-0 bg-black/40" onClick={onClose} aria-hidden="true" />}
       <aside
+        id="reader-annotations"
         ref={panelRef}
-        role="dialog"
-        aria-modal="true"
+        role={compact ? 'dialog' : undefined}
+        aria-modal={compact || undefined}
         aria-label="Annotations for this book"
         tabIndex={-1}
-        className="absolute inset-y-0 right-0 flex w-full flex-col border-l border-sophia-border bg-sophia-surface pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] text-sophia-text shadow-2xl focus:outline-none sm:w-[min(94vw,400px)]"
+        className="relative flex h-full min-h-0 flex-col border-l border-sophia-border bg-sophia-surface text-sophia-text focus:outline-none"
       >
         <header className="flex min-h-14 shrink-0 items-center gap-2 border-b border-sophia-border px-3">
           {selectedNote ? (
@@ -329,19 +319,13 @@ export function AnnotationPanel({
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : (
-            <List className="ml-1 h-4 w-4 shrink-0 text-sophia-primary" aria-hidden="true" />
+            <NotebookText className="ml-1 h-4 w-4 shrink-0 text-sophia-primary" aria-hidden="true" />
           )}
           <div className="min-w-0 flex-1">
             <h2 className="m-0 truncate text-sm font-semibold">Annotations</h2>
             {selectedNote ? (
-              <p className="m-0 truncate text-xs text-sophia-text-muted">
-                {noteTypeLabel(selectedNote)}
-              </p>
-            ) : (
-              <p className="m-0 text-xs text-sophia-text-muted">
-                {highlights.length + notes.length} total
-              </p>
-            )}
+              <p className="m-0 truncate text-xs text-sophia-text-muted">{noteTypeLabel(selectedNote)}</p>
+            ) : null}
           </div>
           {!selectedNote ? (
             <button
@@ -374,9 +358,7 @@ export function AnnotationPanel({
                 className="border-b border-sophia-border bg-sophia-bg/60 px-3 py-3"
                 aria-label="Add note about"
               >
-                <p className="m-0 px-2 text-xs font-semibold text-sophia-text-muted">
-                  Add note about
-                </p>
+                <p className="m-0 px-2 text-xs font-semibold text-sophia-text-muted">Add note about</p>
                 <div className="mt-2 grid gap-1">
                   <button
                     type="button"
@@ -385,9 +367,7 @@ export function AnnotationPanel({
                   >
                     <FileText className="h-4 w-4 text-sophia-primary" aria-hidden="true" />
                     Current page
-                    <span className="ml-auto text-xs text-sophia-text-muted">
-                      {currentPage}
-                    </span>
+                    <span className="ml-auto text-xs text-sophia-text-muted">{currentPage}</span>
                   </button>
                   {currentChapter ? (
                     <button
@@ -426,11 +406,7 @@ export function AnnotationPanel({
               />
             ) : null}
             {showNotesError ? (
-              <SourceError
-                message={showNotesError}
-                retryLabel="Retry loading notes"
-                onRetry={onRetryNotes}
-              />
+              <SourceError message={showNotesError} retryLabel="Retry loading notes" onRetry={onRetryNotes} />
             ) : null}
 
             <AnnotationList
@@ -451,14 +427,25 @@ export function AnnotationPanel({
               onDeleteHighlight={onDeleteHighlight}
               onDeleteNote={onDeleteNote}
             />
+            {notes.length + highlights.length > 0 && (
+              <button
+                type="button"
+                className="border-t border-sophia-border shrink-0 py-3 text-xs font-medium text-sophia-text-muted hover:underline"
+                onClick={() => {
+                  setExportError('')
+                  void onExport().catch(() => setExportError('Could not export these notes. Try again.'))
+                }}
+              >
+                Export notes and quotations as Markdown
+              </button>
+            )}
+            {exportError && <p role="alert">{exportError}</p>}
           </>
         ) : (
           <article className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-5">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="m-0 text-xs font-semibold text-sophia-primary">
-                  {noteTypeLabel(selectedNote)}
-                </p>
+                <p className="m-0 text-xs font-semibold text-sophia-primary">{noteTypeLabel(selectedNote)}</p>
                 <p className="mb-0 mt-1 text-xs leading-5 text-sophia-text-muted">
                   {noteLocationLabel(selectedNote)}
                 </p>
@@ -470,26 +457,23 @@ export function AnnotationPanel({
               ) : null}
             </div>
 
-            {selectedLinkedHighlight ? (
-              <p className="mb-0 mt-3 inline-flex items-center gap-2 text-xs capitalize text-sophia-text-muted">
-                <span
-                  className="h-3 w-3 rounded-[2px] border border-sophia-border"
-                  style={{
-                    backgroundColor: highlightColorValue(selectedLinkedHighlight.color),
-                  }}
-                  aria-hidden="true"
-                />
-                Attached to a {highlightColorLabel(selectedLinkedHighlight.color)} highlight
-              </p>
-            ) : null}
-
             {selectedNote.quote ? (
-              <blockquote className="m-0 mt-4 rounded-lg border border-sophia-border bg-sophia-bg px-4 py-3 whitespace-pre-wrap text-sm leading-6 text-sophia-text-muted">
-                “{selectedNote.quote}”
+              <blockquote
+                dir="auto"
+                className="mt-4 whitespace-pre-wrap"
+                style={
+                  {
+                    '--quote-ink': selectedLinkedHighlight
+                      ? highlightColorValue(selectedLinkedHighlight.color)
+                      : undefined,
+                  } as React.CSSProperties
+                }
+              >
+                {selectedNote.quote}
               </blockquote>
             ) : null}
 
-            <p className="mb-0 mt-5 whitespace-pre-wrap text-base leading-7">
+            <p dir="auto" className="mb-0 mt-5 whitespace-pre-wrap text-base leading-7">
               {selectedNote.content}
             </p>
 
@@ -500,6 +484,16 @@ export function AnnotationPanel({
             ) : null}
 
             <div className="mt-auto border-t border-sophia-border pt-5">
+              {showNotesError && (
+                <SourceError
+                  message={showNotesError}
+                  retryLabel="Reload notes"
+                  onRetry={() => {
+                    setConfirmingDetailDelete(false)
+                    onRetryNotes()
+                  }}
+                />
+              )}
               {confirmingDetailDelete ? (
                 <div className="rounded-lg border border-rose-700/35 bg-rose-950/10 px-3 py-3">
                   <p className="m-0 text-sm font-semibold">Delete this note?</p>
@@ -527,7 +521,7 @@ export function AnnotationPanel({
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-wrap justify-end gap-1">
+                <div className="annotation-actions justify-end">
                   {noteCanNavigate(selectedNote) ? (
                     <button
                       type="button"

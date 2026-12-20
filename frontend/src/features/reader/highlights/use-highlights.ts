@@ -4,7 +4,6 @@ import {
   createHighlight as createHighlightRequest,
   deleteHighlight as deleteHighlightRequest,
   getBookHighlights,
-  HighlightsApiError,
 } from './highlight.api'
 import type { HighlightColor, ReaderHighlight } from './highlight.types'
 import { isStructurallyUnresolved, sortHighlights } from './highlight.utils'
@@ -21,13 +20,7 @@ type UseHighlightsOptions = {
 }
 
 function mutationMessage(error: unknown, action: 'create' | 'delete'): string {
-  if (error instanceof HighlightsApiError && error.status === 409) {
-    return error.message || 'This passage overlaps an existing highlight.'
-  }
-
-  if (error instanceof HighlightsApiError && error.status === 401) {
-    return 'Please sign in again to save your highlights.'
-  }
+  if (error instanceof Error && error.message) return error.message
 
   return action === 'create'
     ? 'We could not save this highlight.'
@@ -121,7 +114,9 @@ export function useHighlights({ enabled, userBookId }: UseHighlightsOptions) {
     setMutationError(null)
 
     try {
-      await deleteHighlightRequest(userBookId, highlightId)
+      const existing = state.highlights.find(item => item.id === highlightId)
+      if (!existing) throw new Error('Reopen this highlight before deleting it.')
+      await deleteHighlightRequest(userBookId, highlightId, existing.updatedAt)
       setState((current) => current.userBookId === userBookId
         ? {
             status: 'ready',
@@ -142,7 +137,7 @@ export function useHighlights({ enabled, userBookId }: UseHighlightsOptions) {
         return next
       })
     }
-  }, [userBookId])
+  }, [userBookId, state.highlights])
 
   const refreshHighlights = useCallback(() => {
     setLoadAttempt((attempt) => attempt + 1)

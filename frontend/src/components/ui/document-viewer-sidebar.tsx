@@ -2,43 +2,6 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
-const INLINE_THUMBNAIL_SIDEBAR_MIN_WIDTH = 768
-
-export function useElementWidth<TElement extends HTMLElement>() {
-  const ref = React.useRef<TElement | null>(null)
-  const [width, setWidth] = React.useState(0)
-
-  React.useLayoutEffect(() => {
-    const element = ref.current
-    if (!element) return
-
-    const updateWidth = () => {
-      const nextWidth = element.getBoundingClientRect().width
-
-      // Keep the last real measurement while the element is hidden or
-      // detached (keep-alive preview pools, display:none ancestors): a
-      // zero-width pass would re-lay-out the viewer for nothing, clearing
-      // its rendered canvases, and force a blank-then-repaint flash when
-      // the element comes back at its old size.
-      if (nextWidth === 0) return
-      setWidth(nextWidth)
-    }
-
-    updateWidth()
-
-    const observer = new ResizeObserver(updateWidth)
-    observer.observe(element)
-
-    return () => observer.disconnect()
-  }, [])
-
-  return [ref, width] as const
-}
-
-export function useInlineThumbnailSidebar(width: number) {
-  return width >= INLINE_THUMBNAIL_SIDEBAR_MIN_WIDTH
-}
-
 export function DocumentViewerThumbnailSidebar({
   children,
   className,
@@ -74,6 +37,8 @@ export function DocumentViewerThumbnailSidebar({
   return (
     <aside
       data-document-thumbnail-sidebar=""
+      aria-label="Page thumbnails"
+      inert={!open}
       data-sidebar-mode={inline ? "inline" : "overlay"}
       data-sidebar-open={open ? "true" : "false"}
       className={cn(

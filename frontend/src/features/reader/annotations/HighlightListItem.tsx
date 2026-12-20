@@ -44,30 +44,19 @@ export function HighlightListItem({
 
   return (
     <article
-      className={
-        'border-b border-sophia-border px-4 py-4 ' +
-        (active ? 'bg-sophia-bg' : '')
-      }
+      className={'border-b border-sophia-border px-4 py-4 ' + (active ? 'bg-sophia-bg' : '')}
       aria-current={active ? 'location' : undefined}
     >
-      <div className="flex items-start gap-3">
-        <span
-          className="mt-1 h-4 w-1.5 shrink-0 rounded-full"
-          style={{ backgroundColor: highlightColorValue(highlight.color) }}
-          aria-hidden="true"
-        />
-        <div className="min-w-0 flex-1">
-          <p className="m-0 text-xs font-semibold capitalize text-sophia-primary">
-            {highlightColorLabel(highlight.color)} highlight
-          </p>
-          <p className="mb-0 mt-1 text-xs leading-5 text-sophia-text-muted">
-            {location}
-          </p>
-        </div>
+      <div className="annotation-location">
+        <span>{location}</span>
+        <span title={highlightColorLabel(highlight.color)}>Highlight</span>
       </div>
-
-      <blockquote className="mb-0 mt-3 line-clamp-4 whitespace-pre-wrap text-sm leading-6 text-sophia-text">
-        “{highlight.text}”
+      <blockquote
+        dir="auto"
+        className="mt-3 line-clamp-4 whitespace-pre-wrap"
+        style={{ '--quote-ink': highlightColorValue(highlight.color) } as React.CSSProperties}
+      >
+        {highlight.text}
       </blockquote>
 
       {unresolved ? (
@@ -78,20 +67,21 @@ export function HighlightListItem({
 
       {attachedNotes.length > 0 ? (
         <div
-          className="mt-3 rounded-lg border border-sophia-border bg-sophia-bg/70"
+          className="annotation-attached"
           aria-label={`${attachedNotes.length} ${attachedNotes.length === 1 ? 'note' : 'notes'} attached to this highlight`}
         >
           <p className="m-0 border-b border-sophia-border px-3 py-2 text-xs font-semibold text-sophia-text-muted">
-            {attachedNotes.length === 1
-              ? 'Attached note'
-              : `${attachedNotes.length} attached notes`}
+            {attachedNotes.length === 1 ? 'Attached note' : `${attachedNotes.length} attached notes`}
           </p>
           {attachedNotes.map((note) => (
             <div
               key={note.id}
               className="flex items-start gap-2 border-b border-sophia-border px-3 py-3 last:border-b-0"
             >
-              <p className="m-0 min-w-0 flex-1 line-clamp-2 whitespace-pre-wrap text-sm leading-5 text-sophia-text">
+              <p
+                dir="auto"
+                className="m-0 min-w-0 flex-1 line-clamp-2 whitespace-pre-wrap text-sm leading-5 text-sophia-text"
+              >
                 {note.content}
               </p>
               <button
@@ -134,7 +124,7 @@ export function HighlightListItem({
           </div>
         </div>
       ) : (
-        <div className="mt-4 flex flex-wrap items-center gap-1">
+        <div className="annotation-actions">
           <button
             type="button"
             className="inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold text-sophia-text-muted hover:bg-sophia-bg hover:text-sophia-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sophia-primary"
@@ -158,7 +148,7 @@ export function HighlightListItem({
             aria-label={`Delete highlight from ${location}`}
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
-            Delete
+            <span className="sr-only">Delete</span>
           </button>
         </div>
       )}

@@ -1,3 +1,4 @@
+import { HIGHLIGHT_COLORS } from '../../../theme'
 import { useEffect } from 'react'
 import { NotebookPen, X } from 'lucide-react'
 import type { ReaderHighlight } from '../highlights'
@@ -5,6 +6,7 @@ import type { ReaderHighlight } from '../highlights'
 type HighlightNoteActionsProps = {
   highlight: ReaderHighlight
   noteCount: number
+  onColor: (color: ReaderHighlight['color']) => void
   onAddNote: () => void
   onOpenNotes: () => void
   onClose: () => void
@@ -13,6 +15,7 @@ type HighlightNoteActionsProps = {
 export function HighlightNoteActions({
   highlight,
   noteCount,
+  onColor,
   onAddNote,
   onOpenNotes,
   onClose,
@@ -54,6 +57,10 @@ export function HighlightNoteActions({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-sophia-border pt-3">
+        <select aria-label="Change highlight color" value={highlight.color}
+          onChange={event => onColor(event.target.value as ReaderHighlight['color'])}>
+          {HIGHLIGHT_COLORS.map(color => <option key={color.id} value={color.id}>{color.label}</option>)}
+        </select>
         {noteCount > 0 ? (
           <button
             type="button"

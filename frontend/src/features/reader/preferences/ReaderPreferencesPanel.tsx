@@ -24,6 +24,8 @@ import type {
 } from './reader-preferences.types'
 
 type ReaderPreferencesPanelProps = {
+  direction: 'ltr' | 'rtl'
+  onDirectionChange: (value: 'ltr' | 'rtl') => void
   preferences: ReaderPreferences
   loading: boolean
   saving: boolean
@@ -37,6 +39,8 @@ const fieldClassName =
   'min-h-10 w-full rounded-md border border-sophia-border bg-sophia-bg px-3 text-sm text-sophia-text outline-none focus-visible:ring-2 focus-visible:ring-sophia-primary disabled:cursor-not-allowed disabled:opacity-60'
 
 export function ReaderPreferencesPanel({
+  direction,
+  onDirectionChange,
   preferences,
   loading,
   saving,
@@ -52,12 +56,11 @@ export function ReaderPreferencesPanel({
           <button
             type="button"
             className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-md px-2.5 text-sm font-medium text-sophia-text-muted transition-colors hover:bg-sophia-bg hover:text-sophia-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sophia-primary"
-            aria-label="Reader settings"
+            aria-label="Reader settings" title="Reader settings"
           />
         }
       >
         <Settings2 className="h-4 w-4" aria-hidden="true" />
-        <span className="hidden sm:inline">Settings</span>
       </PopoverTrigger>
       <PopoverContent
         align="end"
@@ -76,6 +79,14 @@ export function ReaderPreferencesPanel({
         </PopoverHeader>
 
         <div className="grid gap-4">
+          {preferences.readerMode === 'reading' && <label className="grid gap-2 text-sm">
+            Reading direction
+            <select className={fieldClassName} value={direction}
+              onChange={event => onDirectionChange(event.target.value as 'ltr' | 'rtl')}>
+              <option value="ltr">Left to right</option>
+              <option value="rtl">Right to left</option>
+            </select>
+          </label>}
           <fieldset className="grid gap-2" disabled={loading}>
             <legend className="mb-1 text-sm font-medium text-sophia-text">
               Reading Mood

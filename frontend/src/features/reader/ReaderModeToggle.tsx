@@ -22,6 +22,7 @@ export function ReaderModeToggle({
       className="inline-grid grid-cols-2 rounded-md border border-sophia-border bg-sophia-bg p-1"
       role="group"
       aria-label="Reading view"
+      data-reader-mode-selector
     >
       {modes.map((option) => {
         const Icon = option.icon
@@ -38,12 +39,14 @@ export function ReaderModeToggle({
                 ? 'bg-sophia-surface text-sophia-text shadow-sm'
                 : 'text-sophia-text-muted hover:text-sophia-text',
             ].join(' ')}
+            aria-label={option.label}
+            title={option.label}
             aria-pressed={selected}
             disabled={disabled}
             onClick={() => onChange(option.value)}
           >
             <Icon className="h-4 w-4" aria-hidden="true" />
-            {option.label}
+            <span>{option.label}</span>
           </button>
         )
       })}

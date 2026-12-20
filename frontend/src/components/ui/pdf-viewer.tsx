@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { createPortal } from "react-dom"
 import { createPluginRegistration, refreshPages } from "@embedpdf/core"
 import { EmbedPDF, useDocumentState, useRegistry } from "@embedpdf/core/react"
 import {
@@ -10,6 +11,7 @@ import {
   type Rect,
   type Rotation,
 } from "@embedpdf/models"
+import { DocumentManagerPlugin } from "@embedpdf/plugin-document-manager"
 import {
   DocumentManagerPluginPackage,
   useActiveDocument,
@@ -52,7 +54,10 @@ import {
   useThumbnailPlugin,
   type ThumbMeta,
 } from "@embedpdf/plugin-thumbnail/react"
-import { TilingLayer, TilingPluginPackage } from "@embedpdf/plugin-tiling/react"
+import { useDetailDensity } from "../use-detail-density"
+import { PDFDetailTiles } from "./pdf-detail-tiles"
+import { previewScale } from "../pdf-quality"
+import { TilingPluginPackage } from "@embedpdf/plugin-tiling/react"
 import {
   useIsViewportGated,
   useViewportCapability,
@@ -87,9 +92,8 @@ import { Button } from "@/components/ui/button"
 import {
   DocumentViewerSidebarSkeleton,
   DocumentViewerThumbnailSidebar,
-  useElementWidth,
-  useInlineThumbnailSidebar,
 } from "@/components/ui/document-viewer-sidebar"
+import { useElementWidth, useInlineThumbnailSidebar } from "@/components/ui/use-viewer-width"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -118,7 +122,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { loadSharedPdfEngine } from "@/components/pdf-thumbnail-utils"
+import { loadSharedPdfEngine, retainSharedPdfEngine } from "@/components/pdf-thumbnail-utils"
 
 export type PDFViewerPageOverlayProps = {
   pageNumber: number
@@ -150,7 +154,9 @@ export type PDFViewerHandle = {
     area: { top: number; left?: number; width?: number; height?: number },
     options?: ScrollToOptions
   ) => void
+  scrollToRegion: (pageNumber: number, point: { x: number; y: number }) => void
   getViewportElement: () => HTMLDivElement | null
+  extractPages: (signal: AbortSignal, limit?: number) => Promise<{pageNumber: number; text: string}[]>
   clearTextSelection: () => void
 }
 
@@ -165,11 +171,13 @@ export type PDFViewerProps = {
   showRotateControls?: boolean
   showUpload?: boolean
   src?: string
+  sourceBytes?: number
+  toolbarTarget?: HTMLElement | null
   toolbarActions?: React.ReactNode
   pageClassName?: (pageNumber: number) => string | undefined
   renderPageOverlay?: (props: PDFViewerPageOverlayProps) => React.ReactNode
   onActivePageChange?: (pageNumber: number) => void
-  onDocumentLoadSuccess?: (numPages: number) => void
+  onDocumentLoadSuccess?: (numPages: number, document: PdfDocumentObject) => void
   onDocumentLoadError?: (error: Error) => void
   onPageRenderSuccess?: (pageNumber: number) => void
   onPageRenderError?: (error: Error, pageNumber: number) => void
@@ -202,13 +210,11 @@ const PAGE_GAP = 24
 const THUMBNAIL_PAGE_WIDTH = 92
 const THUMBNAIL_IMAGE_PADDING = 8
 const THUMBNAIL_WIDTH = THUMBNAIL_PAGE_WIDTH + THUMBNAIL_IMAGE_PADDING * 2
-const THUMBNAIL_LABEL_HEIGHT = 24
-const THUMBNAIL_GAP = 12
+const THUMBNAIL_LABEL_HEIGHT = 28
+const THUMBNAIL_GAP = 16
 const THUMBNAIL_PANE_PADDING_Y = 16
 const THUMBNAIL_SIDEBAR_WIDTH_CLASS = "w-40"
 const THUMBNAIL_SIDEBAR_CLOSED_CLASS = "-ml-40"
-const PAGE_BASE_RENDER_MAX_SCALE = 1
-const PAGE_BASE_RENDER_DPR = 1
 const PDF_DOCUMENT_LOAD_TIMEOUT_MS = 30_000
 const PDF_SEARCH_DEBOUNCE_MS = 300
 const THUMBNAIL_FOCUS_RING_CLASS =
@@ -272,12 +278,32 @@ function isAbortedPdfTask(error: unknown) {
   )
 }
 
+// React starts plugin cleanup without awaiting it. Keep the worker alive until
+// EmbedPDF has finished closing this registry's documents, including large scans.
+class ReaderDocumentManager extends DocumentManagerPlugin {
+  private releaseEngine = retainSharedPdfEngine()
+
+  override async destroy() {
+    try {
+      await super.destroy()
+    } finally {
+      this.releaseEngine()
+    }
+  }
+}
+
+const readerDocumentManager: typeof DocumentManagerPluginPackage = {
+  ...DocumentManagerPluginPackage,
+  create: (registry, config) => new ReaderDocumentManager(DocumentManagerPlugin.id, registry, config),
+}
+
 function useSharedPdfEngine() {
   const [engine, setEngine] = React.useState<PdfEngine | null>(null)
   const [error, setError] = React.useState<Error | null>(null)
 
   React.useEffect(() => {
     let cancelled = false
+    const release = retainSharedPdfEngine()
 
     loadSharedPdfEngine().then(
       (loadedEngine) => {
@@ -290,6 +316,7 @@ function useSharedPdfEngine() {
 
     return () => {
       cancelled = true
+      release()
     }
   }, [])
 
@@ -584,6 +611,10 @@ function PDFViewerFallbackShell({
   )
 }
 
+function ToolbarPlacement({ target, children }: { target?: HTMLElement | null; children: React.ReactNode }) {
+  return target ? createPortal(children, target) : children
+}
+
 function ToolbarTooltip({
   label,
   children,
@@ -701,8 +732,8 @@ function PDFViewerPageNumberControl({
   )
 
   return (
-    <div className="flex items-center text-sm whitespace-nowrap text-primary">
-      <span>Page</span>
+    <div data-reader-page-number className="flex items-center text-sm whitespace-nowrap text-foreground">
+      <span className="sr-only">Page</span>
       {isEditing ? (
         <Input
           ref={inputRef}
@@ -741,7 +772,7 @@ function PDFViewerPageNumberControl({
           {displayPage}
         </Button>
       )}
-      <span>of {numPages || "–"}</span>
+      <span>/ {numPages || "–"}</span>
     </div>
   )
 }
@@ -2040,6 +2071,8 @@ type PDFViewerInnerProps = {
   showToolbar: boolean
   showRotateControls: boolean
   showUpload: boolean
+  sourceBytes?: number
+  toolbarTarget?: HTMLElement | null
   toolbarActions?: React.ReactNode
   pageClassName?: (pageNumber: number) => string | undefined
   renderPageOverlay?: (props: PDFViewerPageOverlayProps) => React.ReactNode
@@ -2070,6 +2103,8 @@ function PDFViewerInner({
   showToolbar,
   showRotateControls,
   showUpload,
+  sourceBytes,
+  toolbarTarget,
   toolbarActions,
   pageClassName,
   renderPageOverlay,
@@ -2123,6 +2158,7 @@ function PDFViewerInner({
   const sidebarOpen = thumbnailSidebarOpen ?? uncontrolledSidebarOpen
   const thumbnailSidebarVisible = sidebarOpen && !isLoading
   const currentZoomLevel = zoomState.currentZoomLevel
+  const density = useDetailDensity(sourceBytes)
   const alignedThumbnailSidebarDocumentRef = React.useRef<string | null>(null)
 
   const handleThumbnailSidebarOpenChange = React.useCallback(
@@ -2280,6 +2316,9 @@ function PDFViewerInner({
     viewerRef,
     () => ({
       scrollToPage,
+      scrollToRegion: (pageNumber, point) => {
+        scroll?.scrollToPage({ pageNumber, pageCoordinates: { x: point.x, y: point.y }, alignY: 25, behavior: 'auto' })
+      },
       scrollToPageArea: (pageNumber, area, options) => {
         const pageSize = pdfDocument?.pages[pageNumber - 1]?.size
 
@@ -2296,6 +2335,17 @@ function PDFViewerInner({
             : {}),
           behavior: options?.behavior === "smooth" ? "smooth" : "auto",
         })
+      },
+      extractPages: async (signal, limit = Infinity) => {
+        if (!pdfDocument) throw new Error("The PDF is still opening.")
+        const engine = await loadSharedPdfEngine()
+        const pages = []
+        for (let index = 0; index < Math.min(limit, pdfDocument.pageCount); index++) {
+          signal.throwIfAborted()
+          const text = await engine.extractText(pdfDocument, [index]).toPromise()
+          if (/[\p{L}\p{N}]/u.test(text)) pages.push({ pageNumber: index + 1, text })
+        }
+        return pages
       },
       getViewportElement: () => viewportElementRef.current,
       clearTextSelection: () => textSelection?.clear(documentId),
@@ -2429,6 +2479,7 @@ function PDFViewerInner({
   const renderPage = React.useCallback(
     (page: PageLayout) => {
       const pageNumber = page.pageNumber
+      const size = pdfDocument?.pages[page.pageIndex]?.size
       const basePageRotation =
         basePageRotations[page.pageIndex] ??
         pdfDocument?.pages[page.pageIndex]?.rotation ??
@@ -2450,7 +2501,7 @@ function PDFViewerInner({
             key={`${page.pageIndex}-${pageRotation}`}
             data-pdf-viewer-page={pageNumber}
             className={cn(
-              "relative border border-transparent bg-transparent shadow-xs select-none",
+              "relative bg-transparent shadow-xs select-none",
               pageClassName?.(pageNumber)
             )}
             style={{ backgroundColor: "transparent" }}
@@ -2476,17 +2527,18 @@ function PDFViewerInner({
               <PDFViewerRenderLayer
                 documentId={documentId}
                 pageIndex={page.pageIndex}
-                scale={Math.min(currentZoomLevel, PAGE_BASE_RENDER_MAX_SCALE)}
-                dpr={PAGE_BASE_RENDER_DPR}
+                scale={size ? previewScale(size.width, size.height, currentZoomLevel) : Math.min(1, currentZoomLevel)}
+                dpr={1}
                 onRenderError={onPageRenderError}
                 onRenderSuccess={onPageRenderSuccess}
-                className="absolute inset-0 h-full w-full object-fill opacity-100 blur-[0.35px] transition-none"
+                className="absolute inset-0 h-full w-full object-fill transition-none"
               />
-              <TilingLayer
+              <PDFDetailTiles
                 documentId={documentId}
                 pageIndex={page.pageIndex}
                 key={`tiles-${page.pageIndex}-${pageRotation}`}
-                className="absolute inset-0 opacity-100 transition-none [&_img]:opacity-100 [&_img]:transition-none"
+                density={density}
+                scale={currentZoomLevel}
               />
             </div>
             <SearchLayer
@@ -2503,8 +2555,9 @@ function PDFViewerInner({
             />
             {renderPageOverlay?.({
               pageNumber,
-              pageWidth: page.width,
-              pageHeight: page.height,
+              // Stored rectangles use PDF points. PageLayout already includes zoom.
+              pageWidth: size?.width ?? page.width / currentZoomLevel,
+              pageHeight: size?.height ?? page.height / currentZoomLevel,
               scale: currentZoomLevel,
               rotation: rotationToDegrees(pageRotation),
             })}
@@ -2515,6 +2568,7 @@ function PDFViewerInner({
     [
       basePageRotations,
       currentZoomLevel,
+      density,
       onPagePointerCancel,
       onPagePointerDown,
       onPagePointerMove,
@@ -2538,7 +2592,8 @@ function PDFViewerInner({
       )}
     >
       {showToolbar ? (
-        <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b bg-background px-3 py-2">
+        <ToolbarPlacement target={toolbarTarget}>
+        <div data-pdf-tools className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b bg-background px-3 py-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <TooltipProvider>
               <ToolbarTooltip label="Toggle thumbnails">
@@ -2547,6 +2602,7 @@ function PDFViewerInner({
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Toggle thumbnails"
+                  aria-pressed={sidebarOpen}
                   disabled={controlsDisabled}
                   onClick={() => handleThumbnailSidebarOpenChange(!sidebarOpen)}
                 >
@@ -2639,7 +2695,7 @@ function PDFViewerInner({
                   disabled={controlsDisabled}
                   modal={false}
                 >
-                  <SelectTrigger size="sm" className="w-[84px] min-w-[84px]">
+                  <SelectTrigger aria-label="Zoom level" size="sm" className="w-[84px] min-w-[84px]">
                     <SelectValue placeholder="Zoom">
                       {zoomState.zoomLevel === ZoomMode.FitWidth
                         ? "Fit width"
@@ -2694,15 +2750,7 @@ function PDFViewerInner({
                 documentId={documentId}
                 controlsDisabled={controlsDisabled}
               />
-              {toolbarActions ? (
-                <>
-                  <Separator
-                    orientation="vertical"
-                    className="mx-1 h-4 self-center"
-                  />
-                  {toolbarActions}
-                </>
-              ) : null}
+              {toolbarActions}
               {showDownload || showUpload ? (
                 <>
                   <Separator
@@ -2722,6 +2770,7 @@ function PDFViewerInner({
             </div>
           </TooltipProvider>
         </div>
+        </ToolbarPlacement>
       ) : null}
       <div
         ref={viewerShellRef}
@@ -2789,7 +2838,7 @@ function PDFViewerDocumentLoader({
 }: {
   pdfFile: string
   onDocumentLoadError?: (error: Error) => void
-  onDocumentLoadSuccess?: (numPages: number) => void
+  onDocumentLoadSuccess?: (numPages: number, document: PdfDocumentObject) => void
 } & Omit<PDFViewerInnerProps, "pdfFile" | "documentId" | "document">) {
   const { provides: documentManager } = useDocumentManagerCapability()
   const { activeDocumentId, activeDocument } = useActiveDocument()
@@ -2849,7 +2898,7 @@ function PDFViewerDocumentLoader({
       }
     }, PDF_DOCUMENT_LOAD_TIMEOUT_MS)
 
-    openFrameId = window.requestAnimationFrame(() => {
+    openFrameId = window.setTimeout(() => {
       if (!isCurrentLoad()) return
 
       documentManager
@@ -2863,7 +2912,7 @@ function PDFViewerDocumentLoader({
 
             clearLoadTimeout()
             setLoadError(null)
-            onDocumentLoadSuccessRef.current?.(openedDocument.pageCount)
+            onDocumentLoadSuccessRef.current?.(openedDocument.pageCount, openedDocument)
             previousDocumentIds.forEach((documentIdToClose) => {
               documentManager.closeDocument(documentIdToClose).wait(
                 () => undefined,
@@ -2876,7 +2925,7 @@ function PDFViewerDocumentLoader({
 
     return () => {
       cancelled = true
-      window.cancelAnimationFrame(openFrameId)
+      window.clearTimeout(openFrameId)
       clearLoadTimeout()
 
       if (loadRequestIdRef.current === requestId && openedFileRef.current === pdfFile) {
@@ -2927,6 +2976,8 @@ export const PDFViewer = React.forwardRef<PDFViewerHandle, PDFViewerProps>(
       showToolbar = true,
       showUpload = true,
       src,
+      sourceBytes,
+      toolbarTarget,
       toolbarActions,
       pageClassName,
       renderPageOverlay,
@@ -2985,7 +3036,7 @@ export const PDFViewer = React.forwardRef<PDFViewerHandle, PDFViewerProps>(
 
     // Plugin registrations are created once per viewer instance.
     const [plugins] = React.useState(() => [
-      createPluginRegistration(DocumentManagerPluginPackage),
+      createPluginRegistration(readerDocumentManager),
       createPluginRegistration(ViewportPluginPackage, {
         viewportGap: PAGE_GAP,
       }),
@@ -2995,8 +3046,8 @@ export const PDFViewer = React.forwardRef<PDFViewerHandle, PDFViewerProps>(
       }),
       createPluginRegistration(RenderPluginPackage),
       createPluginRegistration(TilingPluginPackage, {
-        tileSize: 768,
-        overlapPx: 2.5,
+        tileSize: 512,
+        overlapPx: 4,
         extraRings: 0,
       }),
       createPluginRegistration(InteractionManagerPluginPackage),
@@ -3069,6 +3120,8 @@ export const PDFViewer = React.forwardRef<PDFViewerHandle, PDFViewerProps>(
           showToolbar={showToolbar}
           showRotateControls={showRotateControls}
           showUpload={showUpload}
+          sourceBytes={sourceBytes}
+          toolbarTarget={toolbarTarget}
           toolbarActions={toolbarActions}
           pageClassName={pageClassName}
           renderPageOverlay={renderPageOverlay}

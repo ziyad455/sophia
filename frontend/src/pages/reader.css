@@ -1,0 +1,442 @@
+/* Reader chrome shares the active mood. Keep page layers independent. */
+.reader-root {
+  --reader-line: color-mix(in srgb, var(--foreground) 13%, transparent);
+  --reader-soft: color-mix(in srgb, var(--foreground) 7%, transparent);
+  --reader-ink: color-mix(in srgb, var(--foreground) 82%, transparent);
+  --reader-accent: color-mix(in srgb, var(--sophia-primary) 82%, var(--foreground));
+  --reader-active: color-mix(in srgb, var(--sophia-primary) 16%, transparent);
+  --sidebar: var(--popover);
+  --sidebar-accent: var(--reader-soft);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-border: var(--reader-line);
+  --accent: color-mix(in srgb, var(--foreground) 9%, var(--popover));
+  --accent-foreground: var(--foreground);
+  --primary: var(--foreground);
+}
+.reader-root [data-reader-header] {
+  background: var(--background);
+  border-color: var(--reader-line);
+  height: auto;
+  min-height: 56px;
+  gap: 12px;
+  padding: 8px 16px;
+  color: var(--foreground);
+}
+.reader-root [data-reader-header] button,
+.reader-notes button {
+  cursor: pointer;
+}
+.reader-root [data-reader-header] button:disabled {
+  cursor: default;
+}
+[data-reader-header] :is(button, select):focus-visible,
+.reader-notes button:focus-visible {
+  outline: 2px solid var(--reader-accent);
+  outline-offset: 1px;
+}
+.reader-utilities,
+.reader-root [data-pdf-tools],
+.reader-root [data-pdf-tools] > div {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: nowrap;
+}
+.reader-root [data-pdf-tools] {
+  padding: 0;
+  background: transparent;
+  min-height: 36px;
+  gap: 12px;
+  border: 0;
+}
+.reader-utilities {
+  flex: none;
+}
+.reader-root [data-reader-header] :is(button, select) {
+  color: var(--reader-ink);
+  font-weight: 500;
+  transition:
+    background-color 0.16s,
+    color 0.16s;
+}
+.reader-utilities button,
+.reader-root
+  [data-pdf-tools]
+  button[aria-label]:not([aria-label^='Current page'], [aria-label='Zoom level']) {
+  display: inline-grid;
+  place-items: center;
+  height: 36px;
+  width: 36px;
+  min-width: 36px;
+  padding: 0;
+  border-radius: 8px;
+  position: relative;
+}
+.reader-root [data-reader-header] button:hover {
+  color: var(--foreground);
+  background: var(--reader-soft);
+}
+.reader-root [data-reader-header] :is(button[aria-pressed='true'], .reader-notebook[aria-expanded='true']) {
+  background: var(--reader-active);
+  color: var(--reader-accent);
+}
+.reader-root [data-reader-header] svg {
+  width: 17px;
+  height: 17px;
+}
+.reader-root [data-reader-mode-selector] {
+  border: 1px solid var(--reader-line);
+  padding: 2px;
+  border-radius: 9px;
+  flex: none;
+}
+.reader-root [data-reader-mode-selector] button {
+  border-radius: 6px;
+}
+.reader-root [data-reader-page-number],
+.reader-page-label {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  padding-right: 8px;
+  white-space: nowrap;
+}
+.reader-root [data-reader-page-number] button {
+  color: var(--foreground);
+  padding: 0 6px;
+  min-width: 26px;
+}
+.reader-root [data-pdf-tools] [aria-label='Zoom level'] {
+  box-shadow: none;
+  background: none;
+  border: none;
+  padding-inline: 5px;
+  font-size: 13px;
+  gap: 3px;
+}
+.reader-root [data-pdf-tools] [aria-label='Zoom level'] svg {
+  width: 12px;
+}
+.reader-root [data-document-thumbnail-sidebar] {
+  background: var(--sidebar);
+  border-color: var(--reader-line);
+}
+.reader-root [data-pdf-viewer-thumbnail-option] {
+  margin-inline: 10px;
+  cursor: pointer;
+  color: var(--reader-ink);
+  font-weight: 550;
+  font-size: 13px;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px var(--reader-line);
+}
+.reader-root [data-pdf-viewer-thumbnail-option] img {
+  filter: var(--pdf-page-filter);
+  box-shadow: 0 2px 6px #0002;
+}
+.reader-root [data-pdf-viewer-thumbnail-option][aria-selected='true'] {
+  background: var(--reader-soft);
+}
+.reader-root [data-pdf-viewer-thumbnail-option][aria-current='page'] {
+  background: var(--reader-active);
+  box-shadow: inset 0 0 0 1.5px var(--reader-accent);
+  color: var(--reader-accent);
+  font-weight: 700;
+}
+.reader-root [role='listbox']:focus-visible [data-pdf-viewer-thumbnail-option][aria-current='page'] {
+  outline: 2px solid var(--reader-accent);
+  outline-offset: 2px;
+}
+.reader-notes {
+  width: clamp(288px, 25vw, 370px);
+  flex: none;
+  min-height: 0;
+  overflow-wrap: anywhere;
+}
+.reader-notes aside,
+.reader-notes :is(header, [role='tablist'], article) {
+  border-color: var(--reader-line);
+}
+.reader-notes aside {
+  background: var(--popover);
+}
+.reader-notes header {
+  padding: 8px 12px 8px 16px;
+  gap: 6px;
+}
+.reader-notes header h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.reader-notes header button {
+  font-size: 13px;
+  padding: 0 6px;
+  min-height: 36px;
+  height: 36px;
+}
+.reader-notes header button[aria-label] {
+  width: 32px;
+}
+.reader-notes [role='tablist'] {
+  display: flex;
+  gap: 0;
+  padding: 0 12px;
+}
+.reader-notes [role='tab'] {
+  flex: 1 0 auto;
+  min-height: 42px;
+  padding: 0 6px;
+  border-radius: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.reader-notes [role='tab'][aria-selected='true'] {
+  box-shadow: inset 0 -2px var(--reader-accent);
+  background: transparent;
+  color: var(--reader-accent);
+}
+.reader-notes [role='tabpanel'] article {
+  padding: 20px 18px 14px;
+}
+.reader-notes [role='tabpanel'] article[aria-current] {
+  background: var(--reader-soft);
+}
+.annotation-location,
+.annotation-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.annotation-location {
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.annotation-location span:first-child {
+  font-size: 13px;
+  color: var(--reader-accent);
+  font-weight: 600;
+}
+.reader-notes blockquote {
+  --tint: var(--quote-ink, var(--sophia-primary));
+  background: color-mix(in srgb, var(--tint) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tint) 40%, transparent);
+  border-inline-start: 3px solid color-mix(in srgb, var(--tint) 76%, var(--foreground));
+  border-radius: 7px;
+  padding: 10px 12px;
+  color: var(--foreground);
+  font:
+    16px/1.5 Georgia,
+    serif;
+}
+.annotation-attached {
+  margin-top: 14px;
+}
+.annotation-attached > p {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  padding: 0 0 6px;
+  border: none;
+}
+.annotation-attached > div {
+  padding: 0;
+  align-items: center;
+}
+.annotation-attached button {
+  color: var(--reader-accent);
+}
+.annotation-actions {
+  margin: 12px -5px 0;
+  gap: 0;
+}
+.annotation-actions button {
+  font-size: 12px;
+  min-height: 34px;
+  padding: 0 6px;
+  gap: 5px;
+  font-weight: 500;
+}
+.annotation-actions button svg {
+  width: 15px;
+}
+.reader-notes .annotations-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+.annotations-empty svg {
+  color: var(--reader-accent);
+  margin-bottom: 4px;
+}
+.annotations-empty h3 {
+  font:
+    22px Georgia,
+    serif;
+}
+.annotations-empty p {
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 1.65;
+  max-width: 240px;
+}
+@media (max-width: 1180px) {
+  [data-reader-mode-selector] button span {
+    display: none;
+  }
+  .reader-root [data-reader-mode-selector] button {
+    padding: 0 9px;
+  }
+}
+@media (max-width: 799px) {
+  .reader-root [data-reader-header] {
+    flex-wrap: wrap;
+    gap: 5px 9px;
+    padding: 7px 12px;
+  }
+  .pdf-tools-host {
+    order: 5;
+    width: 100%;
+  }
+  .reader-root [data-pdf-tools] {
+    border-top: 1px solid var(--reader-line);
+    padding-top: 5px;
+  }
+}
+@media (max-width: 767px) {
+  .reader-notes {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    width: 100%;
+  }
+  .reader-notes aside {
+    width: min(92vw, 360px);
+    margin-left: auto;
+    box-shadow: -6px 0 24px #0003;
+    padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+  }
+  .reader-root [data-reader-header] {
+    padding-inline: 8px;
+    gap: 5px;
+  }
+  .reader-root [data-reader-header] [aria-label='Back to library'] {
+    padding-inline: 6px;
+  }
+  .reader-root [data-pdf-tools] [data-slot='separator'] {
+    display: none;
+  }
+  .reader-root [data-pdf-tools],
+  .reader-root [data-pdf-tools] > div,
+  .reader-utilities {
+    gap: 1px;
+  }
+  .reader-root [data-reader-page-number] {
+    padding: 0;
+  }
+  .reader-page-label {
+    order: 5;
+    width: 100%;
+    text-align: center;
+  }
+}
+@media (max-width: 405px) {
+  .reader-root [data-reader-mode-selector] button {
+    padding: 0 6px;
+  }
+  .reader-root
+    [data-pdf-tools]
+    button[aria-label]:not([aria-label^='Current page'], [aria-label='Zoom level']),
+  .reader-utilities button {
+    min-width: 31px;
+    width: 31px;
+  }
+  .reader-root [data-pdf-tools] {
+    flex-wrap: wrap;
+  }
+  .reader-root [data-reader-page-number] {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reader-root :is([data-document-thumbnail-sidebar], [data-reader-header] button) {
+    transition: none;
+  }
+}
+
+.reader-root [data-pdf-tools] [data-slot='separator'] {
+  align-self: center;
+}
+.reader-root [data-reader-header] select {
+  font-size: 12px;
+  min-height: 32px;
+}
+.reader-root[data-fullscreen='true'] [data-reader-header] {
+  padding-block: 3px;
+  min-height: 44px;
+}
+.reader-root[data-fullscreen='true'] [data-reader-mode-selector] {
+  display: none;
+}
+.reader-notes [role='tablist'] button span {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 1180px) {
+  .reader-root [data-reader-header] {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+  .reader-root [data-reader-header] select {
+    width: 26px;
+    appearance: none;
+    color: transparent;
+    position: absolute;
+    inset: 0;
+    cursor: pointer;
+  }
+  .bookmark-picker {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 32px;
+  }
+  .bookmark-picker svg {
+    display: block;
+    pointer-events: none;
+  }
+  .bookmark-picker option {
+    color: var(--foreground);
+    background-color: var(--popover);
+  }
+  .reader-root [data-pdf-tools] {
+    gap: 4px;
+  }
+}
+@media (min-width: 800px) and (max-width: 940px) {
+  .reader-root [aria-label='Back to library'] span {
+    display: none;
+  }
+  .reader-root [data-reader-header] {
+    min-height: 50px;
+  }
+  .reader-root [data-reader-header] [aria-label='Back to library'] {
+    padding-inline: 5px;
+  }
+  .reader-root [data-pdf-tools] > div {
+    gap: 1px;
+  }
+}
+@media (max-width: 360px) {
+  .reader-root [data-reader-header] {
+    padding-inline: 4px;
+    gap: 3px;
+  }
+  .reader-root [data-pdf-tools] [aria-label='Zoom level'] {
+    min-width: 68px;
+    width: 68px;
+    padding-inline: 0;
+  }
+}

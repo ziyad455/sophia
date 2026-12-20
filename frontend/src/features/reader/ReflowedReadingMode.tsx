@@ -29,6 +29,7 @@ export type ReflowedReadingModeHandle = {
 
 type ReflowedReadingModeProps = {
   content: ReadingContentResponse
+  direction: 'rtl' | 'ltr'
   initialPage: number
   preferences: ReaderPreferences
   onActivePageChange: (pageNumber: number) => void
@@ -48,6 +49,7 @@ export const ReflowedReadingMode = forwardRef<
 >(function ReflowedReadingMode(
   {
     content,
+    direction,
     initialPage,
     preferences,
     onActivePageChange,
@@ -236,6 +238,7 @@ export const ReflowedReadingMode = forwardRef<
     >
       <article
         ref={articleRef}
+        dir={direction}
         className="mx-auto w-full pb-20"
         data-reader-selection-content
         style={articleStyle}

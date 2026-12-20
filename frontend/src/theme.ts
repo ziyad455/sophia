@@ -202,9 +202,12 @@ function isThemeId(value: string | null): value is ThemeId {
 }
 
 export function readStoredTheme(): ThemeId {
-  const storedTheme = window.localStorage.getItem(THEME_STORAGE_KEY)
-
-  return isThemeId(storedTheme) ? storedTheme : DEFAULT_THEME
+  try {
+    const storedTheme = window.localStorage.getItem(THEME_STORAGE_KEY)
+    return isThemeId(storedTheme) ? storedTheme : DEFAULT_THEME
+  } catch {
+    return DEFAULT_THEME
+  }
 }
 
 export function getDefaultHighlightColor(): UniversalHighlightColorId {
@@ -246,7 +249,11 @@ export function applyTheme(theme: ThemeId) {
     '--sophia-selection-text',
     HIGHLIGHT_COLORS[0].foreground,
   )
-  window.localStorage.setItem(THEME_STORAGE_KEY, theme)
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, theme)
+  } catch {
+    // This optional first-paint cache may be disabled independently of IndexedDB.
+  }
 }
 
 export function applyStoredTheme() {
