@@ -1,19 +1,16 @@
 export type LibraryBook = {
   id?: string
+  mediaId?: string
   userBookId: string
   bookId: string
   title: string
   author: string | null
   language: string
-  status: string
-  processingStatus: string
-  processingError: string | null
   pageCount: number | null
   addedAt: string
   lastOpenedAt: string | null
   currentPage: number
   progressPercent: number
-  coverUrl: string | null
 }
 
 export type UploadedLibraryBook = LibraryBook
@@ -52,16 +49,16 @@ export type ReaderChapter = {
 }
 
 export type ReaderBook = {
+  mediaId?: string
   userBookId: string
   bookId: string
   title: string
   author: string | null
   language: string
-  processingStatus: string
   pageCount: number | null
   currentPage: number
   currentChapter: ReaderChapter | null
-  pdfUrl: string
+  direction?: 'ltr' | 'rtl'
 }
 
 export type ReaderDataResponse = {
@@ -109,19 +106,4 @@ export type UpdateReadingProgressPayload = {
   currentPage?: number
   currentChapterId?: string | null
   progressPercent?: number
-}
-
-export type ProcessingStatusBook = {
-  userBookId: string
-  bookId: string
-  processingStatus: string
-  processingError: string | null
-  pageCount: number | null
-  chapterCount?: number
-  chunkCount?: number
-}
-
-export type ProcessingStatusResponse = {
-  book: ProcessingStatusBook
-  message?: string
 }

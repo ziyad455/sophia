@@ -1,237 +1,99 @@
-import { config } from '../../../config'
-import type {
-  CreateNoteInput,
-  NewNoteSource,
-  NoteContext,
-  NoteType,
-  ReaderNote,
-} from './note.types'
+import { validPdfRect, isTextHighlight, noteForReader } from '../../../local/annotations'
+import { nextRevision, request, transaction } from '../../../local/library'
+import type { ReaderHighlight } from '../highlights/highlight.types'
+import { MAX_NOTE_CONTENT_LENGTH, type CreateNoteInput, type ReaderNote } from './note.types'
 
+type StoredNote = ReaderNote & { userBookId: string }
 export class NotesApiError extends Error {
   readonly status: number
-
   constructor(status: number, message: string) {
     super(message)
-    this.name = 'NotesApiError'
     this.status = status
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
-
-function readErrorMessage(value: unknown): string | null {
-  return isRecord(value) && typeof value.message === 'string' && value.message.trim()
-    ? value.message
-    : null
-}
-
-function readNullableString(value: unknown): string | null {
-  return typeof value === 'string' ? value : null
-}
-
-function normalizeNote(value: unknown): ReaderNote | null {
-  if (!isRecord(value)) {
-    return null
-  }
-
-  const contexts: NoteContext[] = ['passage', 'highlight', 'page', 'chapter', 'book']
-  const type: NoteType | null = value.type === 'margin_note' ? value.type : null
-  const context = typeof value.context === 'string' &&
-    contexts.includes(value.context as NoteContext)
-    ? value.context as NoteContext
-    : null
-
-  if (
-    typeof value.id !== 'string' ||
-    !type ||
-    !context ||
-    typeof value.content !== 'string' ||
-    typeof value.createdAt !== 'string' ||
-    typeof value.updatedAt !== 'string'
-  ) {
-    return null
-  }
-
-  return {
-    id: value.id,
-    type,
-    context,
-    content: value.content,
-    quote: readNullableString(value.quote),
-    highlightId: readNullableString(value.highlightId),
-    pageStart: Number.isInteger(value.pageStart) ? value.pageStart as number : null,
-    pageEnd: Number.isInteger(value.pageEnd) ? value.pageEnd as number : null,
-    chapterId: readNullableString(value.chapterId),
-    chapterTitle: readNullableString(value.chapterTitle),
-    createdAt: value.createdAt,
-    updatedAt: value.updatedAt,
+function validate(content: string) {
+  if (!content.trim() || content.length > MAX_NOTE_CONTENT_LENGTH) {
+    throw new NotesApiError(400, 'Enter a note within the character limit.')
   }
 }
 
-async function requestNotes(
-  path: string,
-  options: {
-    method?: 'DELETE' | 'GET' | 'PATCH' | 'POST'
-    body?: unknown
-    signal?: AbortSignal
-  } = {},
-): Promise<unknown> {
-  try {
-    const response = await fetch(config.apiBaseUrl + path, {
-      method: options.method ?? 'GET',
-      credentials: 'include',
-      headers: options.body ? { 'Content-Type': 'application/json' } : undefined,
-      body: options.body ? JSON.stringify(options.body) : undefined,
-      signal: options.signal,
-    })
-    const isJson = response.headers.get('content-type')?.includes('application/json')
-    const data = isJson ? await response.json() : undefined
-
-    if (!response.ok) {
-      throw new NotesApiError(
-        response.status,
-        readErrorMessage(data) ?? 'The note request could not be completed.',
-      )
-    }
-
-    return data
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') {
-      throw error
-    }
-
-    if (error instanceof NotesApiError) {
-      throw error
-    }
-
-    throw new NotesApiError(
-      0,
-      'Unable to reach Sophia. Check your connection and try again.',
-    )
-  }
-}
-
-function sourcePayload(source: NewNoteSource): Record<string, unknown> {
-  if (source.kind === 'highlight') {
-    return { highlightId: source.highlightId }
-  }
-
-  if (source.kind === 'passage') {
-    return {
-      quote: source.quote,
-      pageStart: source.pageStart,
-      pageEnd: source.pageEnd,
-      chapterId: source.chapterId,
-      anchor: source.anchor,
-    }
-  }
-
-  if (source.kind === 'page') {
-    return {
-      pageStart: source.pageNumber,
-      pageEnd: source.pageNumber,
-    }
-  }
-
-  if (source.kind === 'chapter') {
-    return { chapterId: source.chapterId }
-  }
-
-  return {}
-}
-
-export async function getBookNotes(
-  userBookId: string,
-  options: { signal?: AbortSignal } = {},
-): Promise<ReaderNote[]> {
-  const response = await requestNotes(
-    '/books/' + encodeURIComponent(userBookId) + '/notes',
-    { signal: options.signal },
-  )
-
-  if (!isRecord(response) || !Array.isArray(response.notes)) {
-    throw new NotesApiError(0, 'We could not read your notes.')
-  }
-
-  return response.notes.flatMap((value) => {
-    const note = normalizeNote(value)
-
-    return note ? [note] : []
+export async function getBookNotes(userBookId: string, { signal }: {signal?: AbortSignal} = {}) {
+  return transaction(['notes', 'highlights'], 'readonly', async tx => {
+    const notes: StoredNote[] = await request(tx.objectStore('notes').getAll())
+    signal?.throwIfAborted()
+    const bookNotes = notes.filter(note => note.userBookId === userBookId)
+    const visible = await Promise.all(bookNotes.map(async note => {
+      if (!note.highlightId) return note
+      const mark: ReaderHighlight | undefined = await request(tx.objectStore('highlights').get(note.highlightId))
+      return noteForReader(note, mark)
+    }))
+    return visible.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   })
 }
 
-export async function getBookNote(
-  userBookId: string,
-  noteId: string,
-): Promise<ReaderNote> {
-  const response = await requestNotes(
-    '/books/' + encodeURIComponent(userBookId) +
-      '/notes/' + encodeURIComponent(noteId),
-  )
-  const note = isRecord(response) ? normalizeNote(response.note) : null
-
-  if (!note) {
-    throw new NotesApiError(0, 'We could not read this note.')
-  }
-
+export async function getBookNote(userBookId: string, id: string) {
+  const note = (await getBookNotes(userBookId)).find(item => item.id === id)
+  if (!note) throw new NotesApiError(404, 'This note is unavailable.')
   return note
 }
 
-export async function createNote(
-  userBookId: string,
-  input: CreateNoteInput,
-): Promise<ReaderNote> {
-  const response = await requestNotes(
-    '/books/' + encodeURIComponent(userBookId) + '/notes',
-    {
-      method: 'POST',
-      body: {
-        type: 'margin_note',
-        content: input.content,
-        ...sourcePayload(input.source),
-      },
-    },
-  )
-  const note = isRecord(response) ? normalizeNote(response.note) : null
-
-  if (!note) {
-    throw new NotesApiError(0, 'We could not read the saved note.')
-  }
-
-  return note
+export async function createNote(userBookId: string, { content, source }: CreateNoteInput) {
+  validate(content)
+  return transaction(['books','notes','highlights'], 'readwrite', async tx => {
+    if (!await request(tx.objectStore('books').getKey(userBookId))) throw new NotesApiError(404, 'This book has been removed.')
+    const time = new Date().toISOString()
+    const note: StoredNote = {
+      id: crypto.randomUUID(), userBookId, type: 'margin_note', context: source.kind,
+      content, quote: null, highlightId: null, pageStart: null, pageEnd: null,
+      chapterId: null, chapterTitle: null, createdAt: time, updatedAt: time,
+    }
+    if (source.kind === 'highlight') {
+      const mark: ReaderHighlight | undefined = await request(tx.objectStore('highlights').get(source.highlightId))
+      if (!mark || mark.userBookId !== userBookId || !isTextHighlight(mark)) throw new NotesApiError(404, 'This highlight is unavailable.')
+      Object.assign(note, {
+        highlightId: mark.id, quote: mark.text, pageStart: mark.pageStart, pageEnd: mark.pageEnd,
+        chapterId: mark.chapterId, chapterTitle: source.chapterTitle,
+      })
+    } else if (source.kind === 'passage') {
+      const { quote, pageStart, pageEnd, anchor, chapterId, chapterTitle } = source
+      const pdfRects = anchor.pdfRects.filter(validPdfRect)
+      if (!quote.trim() || (anchor.mode === 'pdf' && !pdfRects.length)) {
+        throw new NotesApiError(400, 'Select text before attaching a passage note.')
+      }
+      Object.assign(note, { quote, pageStart, pageEnd, anchor: { ...anchor, pdfRects }, chapterId, chapterTitle })
+    } else if (source.kind === 'page') {
+      note.pageStart = note.pageEnd = source.pageNumber
+    } else if (source.kind === 'chapter') {
+      Object.assign(note, { chapterId: source.chapterId, chapterTitle: source.chapterTitle, pageStart: source.pageStart })
+    }
+    await request(tx.objectStore('notes').add(note))
+    return note
+  })
 }
 
-export async function updateNote(
-  userBookId: string,
-  noteId: string,
-  content: string,
-): Promise<ReaderNote> {
-  const response = await requestNotes(
-    '/books/' + encodeURIComponent(userBookId) +
-      '/notes/' + encodeURIComponent(noteId),
-    {
-      method: 'PATCH',
-      body: { content },
-    },
-  )
-  const note = isRecord(response) ? normalizeNote(response.note) : null
-
-  if (!note) {
-    throw new NotesApiError(0, 'We could not read the updated note.')
-  }
-
-  return note
+export async function updateNote(userBookId: string, id: string, content: string, expectedUpdatedAt?: string) {
+  validate(content)
+  return transaction(['notes', 'highlights'], 'readwrite', async tx => {
+    const store = tx.objectStore('notes')
+    const note: StoredNote | undefined = await request(store.get(id))
+    if (!note || note.userBookId !== userBookId) throw new NotesApiError(404, 'This note is unavailable.')
+    if (expectedUpdatedAt && note.updatedAt !== expectedUpdatedAt) {
+      throw new NotesApiError(409, 'This note changed in another tab. Reopen it before editing.')
+    }
+    const updated = { ...note, content, updatedAt: nextRevision(note.updatedAt) }
+    await request(store.put(updated))
+    if (!updated.highlightId) return updated
+    return noteForReader(updated, await request(tx.objectStore('highlights').get(updated.highlightId)))
+  })
 }
 
-export async function deleteNote(
-  userBookId: string,
-  noteId: string,
-): Promise<void> {
-  await requestNotes(
-    '/books/' + encodeURIComponent(userBookId) +
-      '/notes/' + encodeURIComponent(noteId),
-    { method: 'DELETE' },
-  )
+export async function deleteNote(userBookId: string, id: string, expectedUpdatedAt: string) {
+  await transaction(['notes'], 'readwrite', async tx => {
+    const store = tx.objectStore('notes')
+    const note: StoredNote | undefined = await request(store.get(id))
+    if (note?.userBookId !== userBookId) return
+    if (note.updatedAt !== expectedUpdatedAt) throw new NotesApiError(409, 'This note changed. Reload before deleting it.')
+    await request(store.delete(id))
+  })
 }

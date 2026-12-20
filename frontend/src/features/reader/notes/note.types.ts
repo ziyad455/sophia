@@ -23,6 +23,7 @@ export type NoteAnchorInput = {
 }
 
 export type ReaderNote = {
+  anchor?: NoteAnchorInput
   id: string
   type: NoteType
   context: NoteContext
