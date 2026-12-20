@@ -1,22 +1,23 @@
-# Dependencies
+# Dependencies and build outputs
 node_modules/
-
-# Build outputs
 dist/
 build/
-backend/generated/
-backend/storage/
+*.tsbuildinfo
 
-# Environment files
+# Private files, including data from earlier local installations
 .env
 .env.*
-!.env.example
-!backend/.env.example
-!frontend/.env.example
-
-# Logs
+backend/storage/
+backend/generated/
 *.log
-
-# OS files
 .DS_Store
 Thumbs.db
+
+# Local library backups and machine-specific validation traces
+*.sophia
+/experiments/*/evidence/*.txt
+/experiments/web-validation/evidence/controller-logs/
+/experiments/web-validation/evidence/runs/
+/experiments/tauri-validation/evidence/*-wayland.json
+/experiments/tauri-validation/evidence/*-xwayland.json
+/experiments/tauri-validation/evidence/large-protocol-killed-*.json

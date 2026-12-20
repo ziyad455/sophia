@@ -1,0 +1,50 @@
+{
+  "synthetic": true,
+  "files": [
+    {
+      "name": "arabic.html",
+      "bytes": 846,
+      "sha256": "3319cf5e50eea4efcb35a19b0fcc85530e1232df79fb436a1a8ecaf9e6219561"
+    },
+    {
+      "name": "arabic.pdf",
+      "bytes": 16394,
+      "sha256": "ff6b49da907219d73d4a422f051ac02637f48017260facaf55b71ca13cec2e81"
+    },
+    {
+      "name": "english.html",
+      "bytes": 579,
+      "sha256": "a18c6380ad4c577f3778a916d998cacb6b8ac85a0ab2b37661f850f1cce275b9"
+    },
+    {
+      "name": "english.pdf",
+      "bytes": 17496,
+      "sha256": "6f48e0bd9446d6c47ab5eb6c4212bff43f8eaaf375cddd8f59a652751dd8aabc"
+    },
+    {
+      "name": "large-scanned.pdf",
+      "bytes": 482302814,
+      "sha256": "396b3f160e47d1306b3cdb93bd29862d4685f9431ebf9d0844aa6ffe6f75cb13"
+    },
+    {
+      "name": "scan.png",
+      "bytes": 47693,
+      "sha256": "9d86482ff9761d48ef4a77e566a22b410c50f86b445418713c4706dfa3af3b15"
+    },
+    {
+      "name": "scanned.pdf",
+      "bytes": 1164747,
+      "sha256": "e5e0e821e20cf8ce57ab9e6c27be3867f8e1365c25980eaf9a59534d037d2f16"
+    },
+    {
+      "name": "stress-scanned.pdf",
+      "bytes": 991265655,
+      "sha256": "7643b4ea61a5c23462224225ea6e91ea452148ea7ce764a416fde1c483f700a1"
+    },
+    {
+      "name": "tone.wav",
+      "bytes": 320044,
+      "sha256": "e18889d39acb80e6e335893f60e0a7bfefd006a8c561ba706514389aa39b9fc0"
+    }
+  ]
+}
