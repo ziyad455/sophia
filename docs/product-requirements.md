@@ -9,8 +9,8 @@ Someone with no technical background can open the site, import a PDF and read.
 | ID | Acceptance criteria |
 | --- | --- |
 | R1 | Open directly to the library without registration, configuration or installation. Import PDFs only, copy them locally and leave originals untouched. Reopen recent books and edit their metadata. |
-| R2 | Preserve the existing high-quality Original PDF viewer, navigation, zoom, in-document text search and fullscreen. A scan or image-only page opens without extraction. Preserve adjustable Reading Mode for usable text, the three reading moods and Arabic and English reading. |
-| R3 | Select actual text in the document or Reading Mode to create a highlight or passage note. Recolor and delete highlights. Preserve attached writing and quotations when a highlight is deleted. Use the original mode when a location cannot be mapped reliably. |
+| R2 | Preserve the existing high-quality Original PDF viewer, navigation, zoom, in-document text search and fullscreen. A scan or image-only page opens without extraction. Use the original PDF layout exclusively. Support all three reading moods and Arabic and English reading. |
+| R3 | Select actual text in the PDF to create a highlight or passage note. Recolor and delete highlights. Preserve attached writing and quotations when a highlight is deleted. Open the saved page for older passages that lack PDF coordinates. |
 | R4 | Apply selection eligibility per passage, including mixed PDFs. Image-only content has no selection substitute, drawing, passage tools or new passage attachments. General page and book notes, bookmarks and navigation remain available. |
 | R5 | Create, edit, find and delete notes. Resume saved progress and return to bookmarks. Search library titles, authors, notes and quotations in Arabic and English and open matching items. Keep plain Markdown export within Annotations. |
 | R6 | Store records in IndexedDB and managed PDFs in OPFS. After initial preparation, support offline reading, writing, search and backup. Show storage or save failures and never present a partial import as successful. |

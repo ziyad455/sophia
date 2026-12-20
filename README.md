@@ -21,12 +21,12 @@
 
 | <img src="docs/images/read.svg" alt="" width="32"><br>Read | <img src="docs/images/note.svg" alt="" width="32"><br>Annotate | <img src="docs/images/save.svg" alt="" width="32"><br>Keep |
 | :--- | :--- | :--- |
-| Pick up where you left off. Read the original pages or adjust the text in Reading Mode. | Highlight a sentence, write in the margin, and jump back to the passage from your notes. | Search across your shelf, export quotations and notes as Markdown, or back up the whole library. |
+| Pick up where you left off. Zoom in on the original PDF or fit each page to your screen. | Highlight a sentence, write in the margin, and jump back to the passage from your notes. | Search across your shelf, export quotations and notes as Markdown, or back up the whole library. |
 
 ## First book
 
 1. Choose **Import Book**, select a PDF, check its title and author, and choose **Add to Library**. Sophia uses the first page as the cover and leaves your original file untouched.
-2. Start in **Original PDF** to see the page as published. When the book contains usable text, switch to **Reading Mode** for adjustable typography.
+2. Read the original PDF layout. Use **Fit width**, **Fit page**, or a custom zoom level for comfortable reading.
 3. Select a passage to highlight it and add a note. Open **Annotations** with the notebook beside search. Choose **Go to source** to revisit the passage.
 4. Return to the library and use **Continue Reading** next time. Search by title, author, note, or quotation in Arabic or English.
 
