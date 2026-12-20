@@ -23,9 +23,10 @@ flowchart TD
 
 `frontend/src/pages/ReaderPage.tsx` composes the existing reader. The viewer opens
 a local PDF Blob and renders pages independently of extraction. The PDFium
-worker supplies text and selection rectangles. Each open begins in Original PDF. Reading Mode requests reflow using extracted text from
-the same open document. Text highlights use real selections, page coordinates
-or text offsets. Notes can refer to a selection, highlight, page or book.
+worker supplies text and selection rectangles. The original PDF is the only
+reading surface. Opening a book requires no whole-document text extraction.
+New highlights store PDF page coordinates. Older annotations with only text
+offsets retain their quotations and notes and navigate to the saved page. Notes can refer to a selection, highlight, page or book.
 Image pixels never generate a text selection. A document may have both kinds
 of pages. Saved notes survive highlight deletion in a single transaction.
 

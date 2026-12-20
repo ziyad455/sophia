@@ -9,9 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ZoomMode } from '@embedpdf/plugin-zoom/react'
 import {
   fetchBookPdfBlob,
-  getReadingContent,
   getReaderData,
-  type ReadingContentResponse,
   type ReaderChapter,
   type UpdateReadingProgressPayload,
 } from '../books'
@@ -28,7 +26,6 @@ import { ReaderFullscreenToggle } from '../features/reader/ReaderFullscreenToggl
 import { ReaderHeader } from '../features/reader/ReaderHeader'
 import { ReaderSidebar } from '../features/reader/ReaderSidebar'
 import { ReaderMobileChapters } from '../features/reader/ReaderMobileChapters'
-import { ReaderModeToggle } from '../features/reader/ReaderModeToggle'
 import {
   PdfHighlightsOverlay,
   isStructurallyUnresolved,
@@ -52,10 +49,6 @@ import {
   useAnnotationsPanel,
   type OpenAnnotationsOptions,
 } from '../features/reader/annotations'
-import {
-  ReflowedReadingMode,
-  type ReflowedReadingModeHandle,
-} from '../features/reader/ReflowedReadingMode'
 import { findChapterForPage, sortChapters } from '../features/reader/reader.utils'
 import type { ReaderState } from '../features/reader/reader.types'
 import { useReadingProgress } from '../features/reader/use-reading-progress'
@@ -70,7 +63,6 @@ import {
 import {
   ReaderPreferencesPanel,
   getReadingMoodClass,
-  type ReaderMode,
   useReaderPreferences,
 } from '../features/reader/preferences'
 import { PdfReadingMoodFilters } from '../features/reader/preferences/PdfReadingMoodFilters'
@@ -87,13 +79,6 @@ type PdfState =
   | { status: 'idle' }
   | { status: 'loading' }
   | { status: 'ready'; blobUrl: string; sourceBytes: number }
-  | { status: 'error'; message: string }
-
-type ReadingContentState =
-  | { status: 'idle' }
-  | { status: 'loading' }
-  | { status: 'ready'; data: ReadingContentResponse }
-  | { status: 'unavailable' }
   | { status: 'error'; message: string }
 
 function reportPdfFailure(stage: string, error: unknown) {
@@ -127,15 +112,13 @@ function createProgressPayload(
 }
 
 function getSelectionPreviewKey(selection: ReaderSelection): string {
-  const pdfAnchor = selection.mode === 'pdf'
-    ? selection.boundingRects.map((rect) => [
-        rect.pageNumber,
-        rect.x,
-        rect.y,
-        rect.width,
-        rect.height,
-      ])
-    : null
+  const pdfAnchor = selection.boundingRects.map((rect) => [
+    rect.pageNumber,
+    rect.x,
+    rect.y,
+    rect.width,
+    rect.height,
+  ])
 
   return JSON.stringify([
     selection.mode,
@@ -151,15 +134,6 @@ function getSelectionPreviewKey(selection: ReaderSelection): string {
   ])
 }
 
-function mostlyArabic(pages: { text: string }[]) {
-  let sample = ''
-  for (const page of pages) {
-    sample += page.text.slice(0, 2000 - sample.length)
-    if (sample.length >= 2000) break
-  }
-  return (sample.match(/\p{Script=Arabic}/gu) ?? []).length > (sample.match(/\p{Script=Latin}/gu) ?? []).length
-}
-
 export function ReaderPage({ userBookId }: ReaderPageProps) {
   const [toolbarTarget, setToolbarTarget] = useState<HTMLDivElement | null>(null)
   const [readerState, setReaderState] = useState<ReaderState>({ status: 'loading' })
@@ -167,12 +141,6 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
   const [pdfLoadRequested, setPdfLoadRequested] = useState(false)
   const [pdfLoadAttempt, setPdfLoadAttempt] = useState(0)
   const [isPdfPageRendered, setIsPdfPageRendered] = useState(false)
-  const [readingContentState, setReadingContentState] =
-    useState<ReadingContentState>({ status: 'idle' })
-  const [readingContentRequested, setReadingContentRequested] = useState(false)
-  // A different book's reflow choice must never block opening a scan.
-  const readerMode: ReaderMode = readingContentRequested ? 'reading' : 'pdf'
-  const [readingContentLoadAttempt, setReadingContentLoadAttempt] = useState(0)
   const [currentPage, setCurrentPage] = useState(1)
   const [viewerPageCount, setViewerPageCount] = useState<number | null>(null)
   const [chapterDrawerOpen, setChapterDrawerOpen] = useState(false)
@@ -192,7 +160,6 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
     selectNote: selectAnnotationNote,
   } = useAnnotationsPanel()
   const viewerRef = useRef<PDFViewerHandle>(null)
-  const reflowedReaderRef = useRef<ReflowedReadingModeHandle>(null)
   const blobUrlRef = useRef<string | null>(null)
   const pendingPdfPageRef = useRef<number | null>(null)
   const currentPageRef = useRef(1)
@@ -242,7 +209,6 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
     dismissSelectionError,
     reportSelectionError: reportReaderSelectionError,
   } = useReaderSelection({
-    mode: readerMode,
     userBookId,
     bookId: selectionBookId,
     clearNativeSelection: clearNativeReaderSelection,
@@ -429,9 +395,6 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
     clearHighlightMutationError()
   }, [clearHighlightMutationError, dismissSelectionError])
 
-  const pendingRegion = useRef<{ pageNumber: number; x: number; y: number } | undefined>(undefined)
-  const manualDirection = useRef(false)
-  const [direction, setDirection] = useState<'ltr' | 'rtl'>('ltr')
   const [toolError, setToolError] = useState('')
 
   const renderPdfHighlights = useCallback(
@@ -459,7 +422,6 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
 
       if (
         event.target.closest('[data-reader-selection-toolbar]') ||
-        event.target.closest('[data-reader-selection-content]') ||
         event.target.closest('[data-pdf-viewer-page]')
       ) {
         return
@@ -507,7 +469,6 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
 
       try {
         const data = await getReaderData(userBookId)
-        if (isMounted) setDirection(data.book.direction ?? (/^ar(?:$|-)/i.test(data.book.language) ? 'rtl' : 'ltr'))
 
         if (isMounted) {
           setReaderState({ status: 'ready', data })
@@ -600,76 +561,6 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
   }, [pdfLoadAttempt, pdfLoadRequested, readerState, userBookId])
 
   useEffect(() => {
-    if (readerState.status !== 'ready' || !isPdfPageRendered || readingContentRequested ||
-      manualDirection.current || readerState.data.book.direction || /^ar(?:$|-)/i.test(readerState.data.book.language)) return
-    const controller = new AbortController()
-    void viewerRef.current?.extractPages(controller.signal, 3).then(pages => {
-      if (!controller.signal.aborted && !manualDirection.current && mostlyArabic(pages)) setDirection('rtl')
-    }).catch(() => { /* Text sampling is optional for image-only documents. */ })
-    return () => controller.abort()
-  }, [readerState, isPdfPageRendered, readingContentRequested])
-
-  useEffect(() => {
-    if (readerState.status !== 'ready' || !readingContentRequested || !isPdfPageRendered) {
-      return
-    }
-
-    let isMounted = true
-    const controller = new AbortController()
-
-    async function loadReadingContent() {
-      setReadingContentState({ status: 'loading' })
-
-      try {
-        const viewer = viewerRef.current
-        if (!viewer) throw new Error('Open the Original PDF first.')
-        const data = await getReadingContent(userBookId, await viewer.extractPages(controller.signal))
-
-        if (!isMounted) {
-          return
-        }
-
-        const pages = [
-          ...data.unassignedPages,
-          ...data.chapters.flatMap((chapter) => chapter.pages),
-        ]
-        const hasReadableText = pages.some((page) => page.text.trim().length > 0)
-
-        if (!manualDirection.current && hasReadableText && readerState.status === 'ready' && !readerState.data.book.direction &&
-          !/^ar(?:$|-)/i.test(readerState.data.book.language)) {
-          if (mostlyArabic(pages)) setDirection('rtl')
-        }
-        setReadingContentState(
-          hasReadableText ? { status: 'ready', data } : { status: 'unavailable' },
-        )
-      } catch (error) {
-        if (!isMounted) {
-          return
-        }
-
-        if (error instanceof DOMException && error.name === 'AbortError') {
-          return
-        }
-
-        setReadingContentState({
-          status: 'error',
-          message:
-            error instanceof Error
-              ? error.message
-              : 'We could not prepare the reading view right now.',
-        })
-      }
-    }
-
-    void loadReadingContent()
-
-    return () => {
-      isMounted = false
-      controller.abort()
-    }
-  }, [readingContentLoadAttempt, readingContentRequested, readerState, userBookId, isPdfPageRendered])
-
-  useEffect(() => {
     if (
       readerState.status !== 'ready' ||
       progressAppliedRef.current ||
@@ -690,16 +581,12 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
       currentPageRef.current = restoredPage
       setCurrentPage(restoredPage)
 
-      if (readerMode === 'pdf') {
-        pendingPdfPageRef.current = restoredPage
-        viewerRef.current?.scrollToPage(restoredPage, { behavior: 'auto' })
-      } else {
-        reflowedReaderRef.current?.scrollToPage(restoredPage, 'auto')
-      }
+      pendingPdfPageRef.current = restoredPage
+      viewerRef.current?.scrollToPage(restoredPage, { behavior: 'auto' })
     }
 
     progressReadyToSaveRef.current = true
-  }, [readerMode, progressLoadState, readerState])
+  }, [progressLoadState, readerState])
 
   // Cleanup blob URL on unmount
   useEffect(() => {
@@ -855,109 +742,22 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
     [updatePreferences],
   )
 
-  const handleReaderModeChange = useCallback(
-    (mode: ReaderMode) => {
-      if (mode === readerMode) {
-        return
-      }
-
-      clearSelection()
-
-      if (progressReadyToSaveRef.current) {
-        queueCurrentProgress(currentPageRef.current)
-        void flushProgress()
-      }
-
-      if (mode === 'pdf') {
-        pendingPdfPageRef.current = currentPageRef.current
-        setPdfLoadRequested(true)
-        setReadingContentRequested(false)
-      } else {
-        pendingPdfPageRef.current = null
-        setReadingContentRequested(true)
-      }
-    },
-    [
-      clearSelection,
-      flushProgress,
-      readerMode,
-      queueCurrentProgress,
-    ],
-  )
-
   const handleSelectChapter = useCallback((page: number) => {
     clearSelection()
-    if (readerMode === 'pdf') {
-      viewerRef.current?.scrollToPage(page)
-    } else if (readingContentState.status === 'ready' && (
-      readingContentState.data.unassignedPages.some(item => item.pageNumber === page) ||
-      readingContentState.data.chapters.some(chapter => chapter.pages.some(item => item.pageNumber === page))
-    )) {
-      reflowedReaderRef.current?.scrollToPage(page)
-    } else {
-      handleReaderModeChange('pdf')
-      pendingPdfPageRef.current = page
-    }
-  }, [clearSelection, readerMode, readingContentState, handleReaderModeChange])
-
-  // The PDF stays mounted while reflow is visible. Its load callback won't fire again.
-  const pendingReflow = useRef<{ id: string; block: string | null; page: number } | null>(null)
-  useEffect(() => {
-    if (!isPdfPageRendered) return
-    if (readerMode === 'reading') {
-      pendingPdfPageRef.current = null
-      const target = pendingReflow.current
-      if (target && reflowedReaderRef.current) {
-        pendingReflow.current = null
-        reflowedReaderRef.current.scrollToHighlight(target.id, target.block, target.page)
-      }
-      return
-    }
-    pendingReflow.current = null
-    const page = pendingPdfPageRef.current
-    if (page === null) return
-    const frame = requestAnimationFrame(() => {
-      const region = pendingRegion.current
-      pendingRegion.current = undefined
-      if (region?.pageNumber === page) viewerRef.current?.scrollToRegion(page, region)
-      else viewerRef.current?.scrollToPage(page, { behavior: 'auto' })
-      pendingPdfPageRef.current = null
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [readerMode, isPdfPageRendered, readingContentState.status])
+    viewerRef.current?.scrollToPage(page)
+  }, [clearSelection])
 
   const handleNavigateHighlight = useCallback((highlight: ReaderHighlight) => {
     clearSelection()
     setActiveHighlightId(highlight.id)
 
-    if (readerMode === 'reading') {
-      const restored = reflowedReaderRef.current?.scrollToHighlight(
-        highlight.id,
-        highlight.sourceBlockId,
-        highlight.pageStart,
-      ) ?? false
-
-      if (!restored) {
-        if (highlight.mode === 'pdf') {
-          pendingRegion.current = highlight.pdfRects.find(rect => rect.pageNumber === highlight.pageStart)
-          handleReaderModeChange('pdf')
-          pendingPdfPageRef.current = highlight.pageStart
-        } else {
-          setHighlightNotice('This highlight could not be located in the current reading view.')
-        }
-      }
-      return
-    }
-
-    if (highlight.mode === 'reading') {
-      pendingReflow.current = { id: highlight.id, block: highlight.sourceBlockId, page: highlight.pageStart }
-      handleReaderModeChange('reading')
-      return
-    }
-    const region = highlight.pdfRects.find(rect => rect.pageNumber === highlight.pageStart)
+    // Older text-only annotations have a page reference but no PDF coordinates.
+    const region = highlight.mode === 'pdf'
+      ? highlight.pdfRects.find(rect => rect.pageNumber === highlight.pageStart)
+      : undefined
     if (region) viewerRef.current?.scrollToRegion(highlight.pageStart, region)
     else viewerRef.current?.scrollToPage(highlight.pageStart)
-  }, [clearSelection, handleReaderModeChange, readerMode])
+  }, [clearSelection])
 
   const handleDeleteHighlight = useCallback(async (highlightId: string) => {
     await removeHighlight(highlightId)
@@ -1113,19 +913,8 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
 
     if (note.anchor?.mode === 'pdf') {
       const region = note.anchor.pdfRects.find(rect => rect.pageNumber === note.pageStart)
-      if (readerMode === 'reading') {
-        pendingRegion.current = region
-        handleReaderModeChange('pdf')
-        pendingPdfPageRef.current = note.pageStart
-      } else if (region) viewerRef.current?.scrollToRegion(note.pageStart, region)
+      if (region) viewerRef.current?.scrollToRegion(note.pageStart, region)
       else viewerRef.current?.scrollToPage(note.pageStart)
-    } else if (note.anchor?.mode === 'reading') {
-      if (readerMode === 'reading') {
-        reflowedReaderRef.current?.scrollToHighlight(note.id, note.anchor.sourceBlockId, note.pageStart)
-      } else {
-        pendingReflow.current = { id: note.id, block: note.anchor.sourceBlockId, page: note.pageStart }
-        handleReaderModeChange('reading')
-      }
     } else {
       handleSelectChapter(note.pageStart)
     }
@@ -1133,15 +922,12 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
     clearSelection,
     handleNavigateHighlight,
     handleSelectChapter,
-    handleReaderModeChange,
     highlights,
-    readerMode,
   ])
 
   const followedLink = useRef(false)
   useEffect(() => {
     if (followedLink.current || !isPdfPageRendered || notesLoading || highlightsLoading) return
-    if (readerMode === 'reading' && !reflowedReaderRef.current && readingContentState.status !== 'unavailable' && readingContentState.status !== 'error') return
     const id = new URLSearchParams(location.search).get('item')
     if (!id) return
     const note = notes.find(item => item.id === id)
@@ -1154,22 +940,13 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
       followedLink.current = true
       handleNavigateHighlight(mark)
     }
-  }, [notes, highlights, notesLoading, highlightsLoading, readerMode, readingContentState.status, isPdfPageRendered, handleNavigateNote, handleNavigateHighlight, handleOpenAnnotations])
+  }, [notes, highlights, notesLoading, highlightsLoading, isPdfPageRendered, handleNavigateNote, handleNavigateHighlight, handleOpenAnnotations])
 
   function handleRetryPdf() {
     setViewerPageCount(null)
     setIsPdfPageRendered(false)
     setPdfState({ status: 'idle' })
     setPdfLoadAttempt((attempt) => attempt + 1)
-  }
-
-  function handleRetryReadingContent() {
-    setReadingContentState({ status: 'idle' })
-    setReadingContentLoadAttempt((attempt) => attempt + 1)
-  }
-
-  function openOriginalPdf() {
-    handleReaderModeChange('pdf')
   }
 
   function goToLibrary() {
@@ -1256,7 +1033,6 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
   const chapters = readerChapters
   const hasChapters = chapters.length > 0
   const activeChapter = findChapterForPage(chapters, currentPage)
-  const effectivePageCount = viewerPageCount ?? book.pageCount
   const annotationsButton = (
     <AnnotationsTrigger
       open={annotationsPanelOpen}
@@ -1280,17 +1056,12 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
         <ReaderHeader
           title={book.title}
           author={book.author}
-          currentPage={currentPage}
-          pageCount={effectivePageCount}
-          currentChapterTitle={activeChapter?.title ?? null}
           hasChapters={hasChapters}
           onToggleChapters={toggleChapterDrawer}
-          modeSelector={<ReaderModeToggle mode={readerMode} disabled={preferencesLoading} onChange={handleReaderModeChange} />}
-          pdfControls={readerMode === 'pdf' ? <div ref={setToolbarTarget} className="pdf-tools-host" /> : null}
+          pdfControls={<div ref={setToolbarTarget} className="pdf-tools-host" />}
           actions={
             <>
               <Bookmarks bookId={userBookId} page={currentPage} onNavigate={handleSelectChapter} />
-              {readerMode === 'reading' && annotationsButton}
               {fullscreenSupported && !isFullscreen ? (
                 <ReaderFullscreenToggle
                   onEnter={enterFullscreen}
@@ -1300,12 +1071,7 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
           }
           settings={
             <ReaderPreferencesPanel
-              direction={direction}
-              onDirectionChange={value => {
-                manualDirection.current = true
-                void changeBook(userBookId, { direction: value }).then(() => setDirection(value), error => setToolError(error.message))
-              }}
-              preferences={{ ...preferences, readerMode }}
+              preferences={preferences}
               loading={preferencesLoading}
               saving={preferencesSaving}
               error={preferencesError}
@@ -1372,7 +1138,7 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
             ) : null}
 
             {!preferencesLoading ? (
-              <div className={readerMode === 'reading' && isPdfPageRendered ? 'hidden' : 'h-full'}>
+              <div className="h-full">
                 {pdfState.status === 'loading' || pdfState.status === 'idle' ? (
                   <div className="grid h-full place-items-center">
                     <div className="grid justify-items-center gap-4" role="status">
@@ -1425,11 +1191,11 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
                     fileName={book.title}
                     toolbarTarget={toolbarTarget}
                     toolbarActions={annotationsButton}
-                    showToolbar={readerMode === 'pdf'}
+                    showToolbar
                     showDownload={false}
                     showUpload={false}
                     showRotateControls={false}
-                    onActivePageChange={readerMode === 'pdf' ? handleActivePageChange : undefined}
+                    onActivePageChange={handleActivePageChange}
                     onDocumentLoadError={handleDocumentLoadError}
                     onDocumentLoadSuccess={handleDocumentLoadSuccess}
                     onPageRenderError={handlePageRenderError}
@@ -1457,75 +1223,6 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
                   </div>
                 ) : null}
               </div>
-            ) : null}
-
-            {!preferencesLoading && readerMode === 'reading' ? (
-              <>
-                {readingContentState.status === 'loading' ||
-                readingContentState.status === 'idle' ? (
-                  <div className="grid h-full place-items-center">
-                    <div className="grid justify-items-center gap-4" role="status">
-                      <span
-                        className="h-9 w-9 animate-spin rounded-full border-2 border-sophia-border border-t-sophia-primary"
-                        aria-hidden="true"
-                      />
-                      <p className="m-0 text-sm font-semibold text-sophia-text-muted">
-                        Preparing the reading view...
-                      </p>
-                    </div>
-                  </div>
-                ) : null}
-
-                {readingContentState.status === 'ready' ? (
-                  <ReflowedReadingMode
-                    ref={reflowedReaderRef}
-                    content={readingContentState.data}
-                    direction={direction}
-                    initialPage={currentPage}
-                    preferences={{ ...preferences, readerMode }}
-                    highlights={highlights}
-                    preview={highlightPreview}
-                    activeHighlightId={activeHighlightId}
-                    onActivePageChange={handleActivePageChange}
-                    onHighlightActivate={activateHighlight}
-                    onSelectionCapture={captureSelection}
-                  />
-                ) : null}
-
-                {readingContentState.status === 'unavailable' ||
-                readingContentState.status === 'error' ? (
-                  <div className="grid h-full place-items-center px-5 text-center" role="alert">
-                    <div className="grid max-w-[440px] justify-items-center gap-4">
-                      <h2 className="m-0 text-xl font-semibold text-sophia-text">
-                        Reading Mode is not available for this book.
-                      </h2>
-                      <p className="m-0 text-sm leading-6 text-sophia-text-muted">
-                        {readingContentState.status === 'error'
-                          ? readingContentState.message
-                          : 'This PDF has no selectable text. You can read the original pages and bookmark them.'}
-                      </p>
-                      <div className="flex flex-wrap justify-center gap-3">
-                        {readingContentState.status === 'error' ? (
-                          <button
-                            type="button"
-                            className="min-h-10 rounded-lg border border-sophia-border px-4 text-sm font-semibold text-sophia-text hover:border-sophia-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-sophia-primary"
-                            onClick={handleRetryReadingContent}
-                          >
-                            Retry
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="min-h-10 rounded-lg bg-sophia-primary px-4 text-sm font-bold text-sophia-bg focus:outline-none focus-visible:ring-2 focus-visible:ring-sophia-primary"
-                          onClick={openOriginalPdf}
-                        >
-                          Open Original PDF
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ) : null}
-              </>
             ) : null}
           </div>
           <AnnotationPanel

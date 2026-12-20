@@ -23,7 +23,7 @@ for two libraries. Readers should keep an independent downloaded backup.
 ## Text-only passage actions
 
 **Context.** PDF pages vary in whether they contain selectable text.
-**Decision.** Start each book in Original PDF so an inherited text mode cannot delay a scan. Reuse original PDF selection and reflow selection. Require text for
+**Decision.** Use the original PDF layout exclusively. Ignore obsolete typography and mode settings in older backups. Require selectable PDF text for
 new passage annotations. Retain PDF text coordinates to paint native selections.
 Allow general notes and bookmarks on every page. Retire graphical annotations,
 image processing, simulated selection, music and playback.

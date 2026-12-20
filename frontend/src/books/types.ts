@@ -66,29 +66,6 @@ export type ReaderDataResponse = {
   chapters: ReaderChapter[]
 }
 
-export type ReadingContentPage = {
-  id: string
-  pageNumber: number
-  text: string
-}
-
-export type ReadingContentChapter = ReaderChapter & {
-  pages: ReadingContentPage[]
-}
-
-export type ReadingContentResponse = {
-  book: {
-    userBookId: string
-    bookId: string
-    title: string
-    author: string | null
-    language: string
-    pageCount: number | null
-  }
-  chapters: ReadingContentChapter[]
-  unassignedPages: ReadingContentPage[]
-}
-
 export type ReadingProgress = {
   userBookId: string
   currentPage: number

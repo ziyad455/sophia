@@ -1,6 +1,6 @@
-export type ReaderSelectionMode = 'pdf' | 'reading'
+export type ReaderSelectionMode = 'pdf'
 
-export type SelectionCoordinateSpace = 'pdf-page' | 'viewport'
+export type SelectionCoordinateSpace = 'pdf-page'
 
 export type SelectionRect = {
   x: number

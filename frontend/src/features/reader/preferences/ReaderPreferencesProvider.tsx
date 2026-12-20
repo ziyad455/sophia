@@ -155,10 +155,7 @@ export function ReaderPreferencesProvider({
   }, [])
 
   const resetPreferences = useCallback(() => {
-    updatePreferences({
-      ...DEFAULT_READER_PREFERENCES,
-      readerMode: preferencesRef.current.readerMode,
-    })
+    updatePreferences(DEFAULT_READER_PREFERENCES)
   }, [updatePreferences])
 
   const value = useMemo(

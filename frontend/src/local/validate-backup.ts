@@ -1,7 +1,6 @@
 import { validPdfRect } from './annotations.ts'
 import { isHighlightColorId, themes } from '../theme.ts'
-import { PDF_FIT_MODES, READER_THEMES, READING_FONT_FAMILIES, READING_FONT_SIZES,
-  READING_LINE_HEIGHTS, READING_CONTENT_WIDTHS, PDF_ZOOM_OPTIONS } from '../features/reader/preferences/reader-preferences.defaults.ts'
+import { PDF_FIT_MODES, READER_THEMES, PDF_ZOOM_OPTIONS } from '../features/reader/preferences/reader-preferences.defaults.ts'
 
 type Row = { id: string; [key: string]: unknown }
 const text = (value: unknown): value is string => typeof value === 'string'
@@ -16,12 +15,8 @@ function preferences(value: unknown) {
   const p = value as Record<string, unknown>
   return themes.some(theme => theme.id === p.readingMood) &&
     READER_THEMES.some(theme => theme.value === p.readerTheme) &&
-    (p.readerMode === 'reading' || p.readerMode === 'pdf') &&
     PDF_FIT_MODES.some(mode => mode.value === p.pdfFitMode) && PDF_ZOOM_OPTIONS.some(v => v === p.pdfZoom) &&
-    typeof p.readerSidebarOpen === 'boolean' && READING_FONT_SIZES.some(v => v === p.readingFontSize) &&
-    READING_FONT_FAMILIES.some(font => font.value === p.readingFontFamily) &&
-    READING_LINE_HEIGHTS.some(v => v === p.readingLineHeight) &&
-    READING_CONTENT_WIDTHS.some(v => v.value === p.readingContentWidth)
+    typeof p.readerSidebarOpen === 'boolean'
 }
 
 function validAnchor(value: unknown) {

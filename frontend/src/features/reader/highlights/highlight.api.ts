@@ -25,7 +25,7 @@ export async function createHighlight(userBookId: string, selection: CreateHighl
       ? [{ pageNumber: rect.pageNumber, x: rect.x, y: rect.y, width: rect.width, height: rect.height }]
       : [],
   )
-  if (!text.trim() || !pageStart || !pageEnd || pageEnd < pageStart || (mode === 'pdf' && !pdfRects.length)) {
+  if (!text.trim() || !pageStart || !pageEnd || pageEnd < pageStart || mode !== 'pdf' || !pdfRects.length) {
     throw new HighlightsApiError(400, 'Select a valid passage on the page.')
   }
   const time = new Date().toISOString()

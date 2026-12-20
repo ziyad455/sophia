@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import type { CSSProperties, PointerEvent } from 'react'
+import type { PointerEvent } from 'react'
 import { Highlighter, LoaderCircle, NotebookPen, X } from 'lucide-react'
 import type { HighlightColor } from '../highlights'
 import type { HighlightColorOption } from '../../../theme'
@@ -16,51 +16,6 @@ type ReaderSelectionToolbarProps = {
   onAddNote: () => void
   onClear: () => void
   onDismissError: () => void
-}
-
-type ToolbarStyle = CSSProperties & {
-  '--selection-toolbar-left'?: string
-  '--selection-toolbar-top'?: string
-}
-
-const TOOLBAR_WIDTH = 420
-const TOOLBAR_HEIGHT = 48
-const VIEWPORT_PADDING = 12
-const HEADER_CLEARANCE = 112
-
-function getToolbarPlacement(selection: ReaderSelection): {
-  position: 'bottom' | 'floating'
-  style: ToolbarStyle
-} {
-  const viewportRects = selection.boundingRects.filter(
-    (rect) => rect.coordinateSpace === 'viewport',
-  )
-  const anchor = viewportRects.at(-1)
-
-  if (
-    !anchor ||
-    anchor.y + anchor.height < HEADER_CLEARANCE ||
-    anchor.y > window.innerHeight
-  ) {
-    return { position: 'bottom', style: {} }
-  }
-
-  const centeredLeft = anchor.x + anchor.width / 2 - TOOLBAR_WIDTH / 2
-  const left = Math.min(
-    window.innerWidth - TOOLBAR_WIDTH - VIEWPORT_PADDING,
-    Math.max(VIEWPORT_PADDING, centeredLeft),
-  )
-  const top = anchor.y >= HEADER_CLEARANCE + TOOLBAR_HEIGHT + 10
-    ? anchor.y - TOOLBAR_HEIGHT - 10
-    : anchor.y + anchor.height + 10
-
-  return {
-    position: 'floating',
-    style: {
-      '--selection-toolbar-left': `${left}px`,
-      '--selection-toolbar-top': `${Math.max(VIEWPORT_PADDING, top)}px`,
-    },
-  }
 }
 
 function preserveMouseSelection(event: PointerEvent<HTMLDivElement>) {
@@ -138,15 +93,11 @@ export function ReaderSelectionToolbar({
     return null
   }
 
-  const placement = getToolbarPlacement(selection)
-
   return (
     <div
-      className="fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] left-1/2 z-50 flex h-12 w-[min(94vw,420px)] -translate-x-1/2 items-center gap-1.5 rounded-lg border border-sophia-border bg-sophia-surface px-2 text-sm text-sophia-text shadow-lg sm:data-[position=floating]:bottom-auto sm:data-[position=floating]:left-[var(--selection-toolbar-left)] sm:data-[position=floating]:top-[var(--selection-toolbar-top)] sm:data-[position=floating]:w-[420px] sm:data-[position=floating]:translate-x-0"
-      data-position={placement.position}
+      className="fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] left-1/2 z-50 flex h-12 w-[min(94vw,420px)] -translate-x-1/2 items-center gap-1.5 rounded-lg border border-sophia-border bg-sophia-surface px-2 text-sm text-sophia-text shadow-lg"
       data-reader-selection-toolbar
       onPointerDown={preserveMouseSelection}
-      style={placement.style}
     >
       <span className="sr-only">{getSelectionLabel(selection)}</span>
       <div className="flex items-center gap-1" aria-label="Highlight color">

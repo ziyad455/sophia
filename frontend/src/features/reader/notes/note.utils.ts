@@ -31,19 +31,17 @@ export function passageSourceFromSelection(selection: ReaderSelection): PassageN
       sourceBlockId: selection.sourceBlockId,
       startOffset: selection.startOffset,
       endOffset: selection.endOffset,
-      pdfRects: selection.mode === 'pdf'
-        ? selection.boundingRects.flatMap((rect) =>
-            rect.coordinateSpace === 'pdf-page' && rect.pageNumber !== null
-              ? [{
-                  pageNumber: rect.pageNumber,
-                  x: rect.x,
-                  y: rect.y,
-                  width: rect.width,
-                  height: rect.height,
-                }]
-              : [],
-          )
-        : [],
+      pdfRects: selection.boundingRects.flatMap((rect) =>
+        rect.coordinateSpace === 'pdf-page' && rect.pageNumber !== null
+          ? [{
+              pageNumber: rect.pageNumber,
+              x: rect.x,
+              y: rect.y,
+              width: rect.width,
+              height: rect.height,
+            }]
+          : [],
+      ),
     },
   }
 }

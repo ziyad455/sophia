@@ -8,10 +8,8 @@ export {
 } from './reader-preferences.defaults'
 export type {
   PdfFitMode,
-  ReaderMode,
   ReaderPreferences,
   ReaderPreferencesUpdate,
   ReaderTheme,
   ReadingMood,
-  ReadingFontFamily,
 } from './reader-preferences.types'

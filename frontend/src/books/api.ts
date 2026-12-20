@@ -5,7 +5,6 @@ import { hasPdfEnvelope, importPdf, get, list, readMedia, request, transaction }
 import type {
   LibraryBook,
   ReaderDataResponse,
-  ReadingContentResponse,
   UpdateBookMetadataPayload,
   UpdateReadingProgressPayload,
   UploadBookPayload,
@@ -97,17 +96,6 @@ export async function updateReadingProgress(id: string, update: UpdateReadingPro
   if (update.progressPercent !== undefined) changes.progressPercent = update.progressPercent
   await changeBook(id, changes)
   return getReadingProgress(id)
-}
-
-export async function getReadingContent(
-  id: string,
-  pages: { pageNumber: number; text: string }[],
-): Promise<ReadingContentResponse> {
-  return {
-    book: await find(id),
-    chapters: [],
-    unassignedPages: pages.map((page) => ({ ...page, id: `${id}:${page.pageNumber}` })),
-  }
 }
 
 // Delete only this managed copy. A recovery snapshot or another book may share it.
