@@ -178,7 +178,7 @@ export const HIGHLIGHT_COLOR_IDS: readonly HighlightColorId[] =
   allHighlightColors.map((color) => color.id)
 
 const DEFAULT_THEME: ThemeId = 'printed-ink'
-const THEME_STORAGE_KEY = 'sophia-theme'
+let currentTheme: ThemeId
 export const DEFAULT_HIGHLIGHT_COLOR: UniversalHighlightColorId = HIGHLIGHT_COLORS[0].id
 
 const PDF_HIGHLIGHT_ALPHA_SCALE = 0.45
@@ -197,17 +197,8 @@ function scaleRgbaAlpha(value: string, scale: number): string {
   return `rgba(${match[1]}, ${match[2]}, ${match[3]}, ${alpha})`
 }
 
-function isThemeId(value: string | null): value is ThemeId {
-  return themes.some((themeOption) => themeOption.id === value)
-}
-
 export function readStoredTheme(): ThemeId {
-  try {
-    const storedTheme = window.localStorage.getItem(THEME_STORAGE_KEY)
-    return isThemeId(storedTheme) ? storedTheme : DEFAULT_THEME
-  } catch {
-    return DEFAULT_THEME
-  }
+  return currentTheme ?? DEFAULT_THEME
 }
 
 export function getDefaultHighlightColor(): UniversalHighlightColorId {
@@ -249,11 +240,7 @@ export function applyTheme(theme: ThemeId) {
     '--sophia-selection-text',
     HIGHLIGHT_COLORS[0].foreground,
   )
-  try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, theme)
-  } catch {
-    // This optional first-paint cache may be disabled independently of IndexedDB.
-  }
+  currentTheme = theme
 }
 
 export function applyStoredTheme() {

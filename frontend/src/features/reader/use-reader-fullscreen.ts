@@ -1,123 +1,34 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { useCallback, useEffect, useState } from 'react'
 
-const FULLSCREEN_ERROR_MESSAGE = 'We could not enter fullscreen mode.'
+type Options = { onFullscreenChange?: (fullscreen: boolean) => void }
 
-type UseReaderFullscreenOptions = {
-  onFullscreenChange?: (isFullscreen: boolean) => void
-}
-
-export function useReaderFullscreen({
-  onFullscreenChange,
-}: UseReaderFullscreenOptions = {}) {
-  const [readerElement, setReaderElement] = useState<HTMLElement | null>(null)
-  const [isFullscreen, setIsFullscreen] = useState(false)
+export function useReaderFullscreen({ onFullscreenChange }: Options = {}) {
+  const [readerElement, readerRootRef] = useState<HTMLElement | null>(null)
+  const [isFullscreen, setFullscreen] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const mountedRef = useRef(true)
-  const onFullscreenChangeRef = useRef(onFullscreenChange)
-
-  onFullscreenChangeRef.current = onFullscreenChange
-
-  const readerRootRef = useCallback((element: HTMLElement | null) => {
-    // Keep the last mounted element available to the effect cleanup so it can
-    // release fullscreen after React detaches the DOM ref during unmount.
-    if (element) {
-      setReaderElement((current) => current === element ? current : element)
-    }
-  }, [])
-
-  const isSupported = Boolean(
-    readerElement?.requestFullscreen &&
-    typeof document !== 'undefined' &&
-    document.exitFullscreen,
-  )
-
-  useEffect(() => {
-    mountedRef.current = true
-
-    return () => {
-      mountedRef.current = false
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!readerElement || typeof document === 'undefined') {
-      return
-    }
-
-    const syncFullscreenState = () => {
-      const nextIsFullscreen = document.fullscreenElement === readerElement
-
-      if (mountedRef.current) {
-        setIsFullscreen(nextIsFullscreen)
-
-        if (nextIsFullscreen) {
-          setError(null)
-        }
-      }
-
-      onFullscreenChangeRef.current?.(nextIsFullscreen)
-    }
-
-    const handleFullscreenError = () => {
-      if (mountedRef.current) {
-        setError(FULLSCREEN_ERROR_MESSAGE)
-      }
-    }
-
-    setIsFullscreen(document.fullscreenElement === readerElement)
-    document.addEventListener('fullscreenchange', syncFullscreenState)
-    document.addEventListener('fullscreenerror', handleFullscreenError)
-
-    return () => {
-      document.removeEventListener('fullscreenchange', syncFullscreenState)
-      document.removeEventListener('fullscreenerror', handleFullscreenError)
-
-      if (
-        document.fullscreenElement === readerElement &&
-        typeof document.exitFullscreen === 'function'
-      ) {
-        void document.exitFullscreen().catch(() => undefined)
-      }
-    }
-  }, [readerElement])
-
-  const enterFullscreen = useCallback(async () => {
-    if (!readerElement || !isSupported) {
-      return
-    }
-
-    setError(null)
-
+  const clearError = useCallback(() => setError(null), [])
+  const change = useCallback(async (active: boolean) => {
     try {
-      if (document.fullscreenElement === readerElement) {
-        return
-      }
-
-      // Do not exit or replace fullscreen owned by another part of the page.
-      if (document.fullscreenElement !== null) {
-        setError(FULLSCREEN_ERROR_MESSAGE)
-        return
-      }
-
-      await readerElement.requestFullscreen()
+      await getCurrentWindow().setFullscreen(active)
+      setFullscreen(active)
+      setError(null)
+      onFullscreenChange?.(active)
     } catch {
-      if (mountedRef.current) {
-        setError(FULLSCREEN_ERROR_MESSAGE)
-      }
+      setError('Could not change fullscreen mode.')
     }
-  }, [isSupported, readerElement])
-
-  const clearError = useCallback(() => {
-    setError(null)
-  }, [])
-
+  }, [onFullscreenChange])
+  useEffect(() => {
+    if (!isFullscreen) return
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') void change(false)
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [isFullscreen, change])
+  useEffect(() => () => { void getCurrentWindow().setFullscreen(false).catch(() => {}) }, [])
   return {
-    readerRootRef,
-    readerElement,
-    isSupported,
-    isFullscreen,
-    error,
-    clearError,
-    enterFullscreen,
+    readerRootRef, readerElement, isSupported: true, isFullscreen, error, clearError,
+    enterFullscreen: () => change(true),
   }
 }

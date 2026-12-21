@@ -1,5 +1,4 @@
 import { isTextHighlight, noteForReader } from './annotations'
-import { transaction, request } from './library'
 import type { ReaderNote } from '../features/reader/notes/note.types'
 import type { ReaderHighlight } from '../features/reader/highlights/highlight.types'
 
@@ -9,14 +8,11 @@ function normalize(text: string) {
   return text.normalize('NFKC').toLocaleLowerCase().replace(/[\u0640\u064b-\u065f\u0670]/g, '')
 }
 
-self.onmessage = async ({ data }: MessageEvent<{ query: string; entries: SearchEntry[] }>) => {
+self.onmessage = async ({ data }: MessageEvent<{ query: string; entries: SearchEntry[]; notes: (ReaderNote & { userBookId: string })[]; highlights: ReaderHighlight[] }>) => {
   const term = normalize(data.query.trim())
   if (!term) { self.postMessage([]); return }
   try {
-    const [notes, marks] = await transaction(['notes', 'highlights'], 'readonly', tx => Promise.all([
-      request<(ReaderNote & { userBookId: string })[]>(tx.objectStore('notes').getAll()),
-      request<ReaderHighlight[]>(tx.objectStore('highlights').getAll()),
-    ]))
+    const { notes, highlights: marks } = data
     const byId = new Map(marks.map(mark => [mark.id, mark]))
     for (const row of notes) {
       const note = noteForReader(row, row.highlightId ? byId.get(row.highlightId) : undefined)

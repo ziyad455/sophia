@@ -1,106 +1,62 @@
 // Keep every v1 store in snapshots and undo, including dormant data from older releases.
 export const stores = ['books', 'notes', 'highlights', 'settings', 'tracks', 'bookmarks'] as const
 export type Store = typeof stores[number]
-export const generationKey = 'library-generation'
-let generation: string | null | undefined
+import { desktop, type Change, type Records } from './desktop.ts'
 
-export function request<T>(operation: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    operation.onsuccess = () => resolve(operation.result)
-    operation.onerror = () => reject(operation.error)
-  })
+// Reuse the reader's transaction callbacks. Only changed rows cross back to Rust.
+function batch(records: Records, changes: Change[]) {
+  return {
+    objectStore(kind: Store) {
+      const rows = records[kind]
+      const get = (id: string) => rows.find(row => row.id === id)
+      function put<T extends { id: string }>(row: T) {
+        changes.push({ kind, id: row.id, row })
+      }
+      return {
+        get, getAll: () => rows, getKey: (id: string) => get(id)?.id,
+        put,
+        add<T extends { id: string }>(row: T) {
+          if (get(row.id)) throw new Error('Duplicate record.')
+          put(row)
+        },
+        delete(id: string) { changes.push({ kind, id }) },
+      }
+    },
+  }
 }
 
-export async function transaction<T>(
+export async function request<T>(value: unknown): Promise<T> {
+  return value as T
+}
+
+let queue = Promise.resolve()
+export function transaction<T>(
   names: Store[],
-  mode: IDBTransactionMode,
-  run: (tx: IDBTransaction) => Promise<T>,
+  mode: 'readonly' | 'readwrite',
+  run: (tx: ReturnType<typeof batch>) => Promise<T>,
 ): Promise<T> {
-  const opening = indexedDB.open('sophia-library', 1)
-  opening.onupgradeneeded = () => {
-    for (const name of stores) opening.result.createObjectStore(name, { keyPath: 'id' })
-  }
-  const database = await request(opening)
-  database.onversionchange = () => database.close()
-  try {
-    const tx = database.transaction([...new Set([...names, 'settings'])], mode)
-    const complete = new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => resolve()
-      tx.onabort = () => reject(tx.error ?? new Error('The library change was cancelled.'))
-    })
-    void complete.catch(() => {})
-    try {
-      const marker: { value: string } | undefined = await request(tx.objectStore('settings').get(generationKey))
-      const active = marker?.value ?? null
-      if (generation === undefined) generation = active
-      if (active !== generation) throw new Error('The library was replaced in another tab. Reload Sophia to continue.')
-      const result = await run(tx)
-      await complete
-      return result
-    } catch (error) {
-      try { tx.abort() } catch { /* Already settled. */ }
-      throw error
+  const job = queue.then(async () => {
+    const { records, revision } = await desktop<{ records: Records; revision: number }>({ op: 'read', names })
+    const changes: Change[] = []
+    const result = await run(batch(records, changes))
+    if (changes.length) {
+      if (mode !== 'readwrite') throw new Error('Read-only transaction.')
+      await desktop({ op: 'commit', revision, changes })
     }
-  } finally {
-    database.close()
-  }
+    return result
+  })
+  queue = job.then(() => {}, () => {})
+  return job
 }
 
 export function list<T>(name: Store): Promise<T[]> {
-  return transaction([name], 'readonly', tx => request(tx.objectStore(name).getAll()))
+  return transaction([name], 'readonly', tx => request<T[]>(tx.objectStore(name).getAll()))
 }
-
 export function get<T>(name: Store, id: string): Promise<T | undefined> {
-  return transaction([name], 'readonly', tx => request(tx.objectStore(name).get(id)))
+  return transaction([name], 'readonly', tx => request<T | undefined>(tx.objectStore(name).get(id)))
 }
-
-export async function put<T extends { id: string }>(name: Store, value: T) {
-  await transaction([name], 'readwrite', tx => request(tx.objectStore(name).put(value)))
-}
-
 export async function remove(name: Store, id: string) {
   await transaction([name], 'readwrite', tx => request(tx.objectStore(name).delete(id)))
-}
-
-async function media() {
-  if (!navigator.storage?.getDirectory) throw new Error('This browser cannot store Sophia’s local files.')
-  const root = await navigator.storage.getDirectory()
-  return root.getDirectoryHandle('sophia-media', { create: true })
-}
-
-export async function copyMedia(id: string, file: Blob, signal?: AbortSignal) {
-  const directory = await media()
-  try {
-    const handle = await directory.getFileHandle(id, { create: true })
-    if (!file.size) throw new Error('The file is empty.')
-    await file.stream().pipeTo(await handle.createWritable(), { signal })
-    if ((await handle.getFile()).size !== file.size) throw new Error('The saved copy is incomplete.')
-  } catch (error) {
-    await directory.removeEntry(id).catch(() => {})
-    if (error instanceof DOMException && error.name === 'QuotaExceededError') {
-      throw new Error('Browser storage is full. Free space and try importing again.')
-    }
-    throw error
-  }
-}
-
-export async function readMedia(id: string) {
-  const directory = await media()
-  return (await directory.getFileHandle(id)).getFile()
-}
-
-export async function removeMedia(id: string) {
-  await (await media()).removeEntry(id)
-}
-
-export async function importPdf<T extends { id: string }>(row: T, file: File) {
-  await copyMedia(row.id, file)
-  try {
-    await put('books', row)
-  } catch (error) {
-    await removeMedia(row.id).catch(() => {})
-    throw error
-  }
 }
 
 export function nextRevision(previous?: string) {

@@ -1,18 +1,12 @@
 import type { PdfDocumentObject } from '@embedpdf/models'
 import { loadSharedPdfEngine, retainSharedPdfEngine } from '../components/pdf-thumbnail-utils'
-import { readMedia } from './library'
+import { desktop, fileUrl, pdfSource } from './desktop'
 
 // Restoration assigns fresh media IDs. A derived cover never replaces source data.
 const pending = new Map<string, Promise<Blob>>()
 let queue = Promise.resolve()
-const cacheName = 'sophia-covers-v1'
-
-async function directory() {
-  return (await navigator.storage.getDirectory()).getDirectoryHandle(cacheName, { create: true })
-}
-
-export async function forgetCover(id: string) {
-  await (await directory()).removeEntry(id)
+export function forgetCover(id: string) {
+  return desktop({ op: 'cover', id })
 }
 
 async function render(id: string, opened?: PdfDocumentObject) {
@@ -20,7 +14,7 @@ async function render(id: string, opened?: PdfDocumentObject) {
   let url: string | undefined
   try {
     const engine = await loadSharedPdfEngine()
-    if (!opened) url = URL.createObjectURL(await readMedia(id))
+    if (!opened) url = (await pdfSource(id)).url
     const doc =
       opened ?? (await engine.openDocumentUrl({ id: url!, url: url! }, { mode: 'full-fetch' }).toPromise())
     try {
@@ -40,15 +34,14 @@ async function render(id: string, opened?: PdfDocumentObject) {
       if (!opened) await engine.closeDocument(doc).toPromise()
     }
   } finally {
-    if (url) URL.revokeObjectURL(url)
     release()
   }
 }
 
 async function load(id: string, opened?: PdfDocumentObject, signal?: AbortSignal) {
   try {
-    const file = await (await (await directory()).getFileHandle(id)).getFile()
-    if (file.size) return file
+    const response = await fetch(fileUrl(id) + '/cover')
+    if (response.ok) return await response.blob()
   } catch {
     /* A missing or unavailable cache is safe to regenerate. */
   }
@@ -57,8 +50,7 @@ async function load(id: string, opened?: PdfDocumentObject, signal?: AbortSignal
     const blob = await render(id, opened)
     if (!blob.size) throw new Error('Empty thumbnail')
     try {
-      const file = await (await directory()).getFileHandle(id, { create: true })
-      await blob.stream().pipeTo(await file.createWritable())
+      await desktop({ op: 'cover', id, bytes: Array.from(new Uint8Array(await blob.arrayBuffer())) })
     } catch {
       /* A full cache must not prevent viewing the rendered cover. */
     }

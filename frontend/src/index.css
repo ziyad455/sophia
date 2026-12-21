@@ -287,6 +287,35 @@
   * {
     @apply border-border outline-ring/50;
   }
+
+  /* System menus follow the theme. Without this WebKitGTK paints a light control under light-on-dark text. */
+  :root {
+    color-scheme: dark;
+  }
+  :root[data-theme="warm-paper"] {
+    color-scheme: light;
+  }
+  select {
+    -webkit-appearance: none;
+    appearance: none;
+    background-color: var(--sophia-bg);
+    color: var(--sophia-text);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b8893d' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.6rem center;
+    background-size: 1rem;
+    padding-inline: 0.75rem 2.1rem;
+  }
+  [dir="rtl"] select {
+    background-position: left 0.6rem center;
+  }
+  select:disabled {
+    opacity: 0.6;
+  }
+  select option {
+    background-color: var(--sophia-surface);
+    color: var(--sophia-text);
+  }
 }
 
 @layer utilities {

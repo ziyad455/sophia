@@ -362,6 +362,8 @@
   .reader-root [data-reader-header] select {
     width: 26px;
     appearance: none;
+    background-image: none;
+    padding-inline: 0;
     color: transparent;
     position: absolute;
     inset: 0;

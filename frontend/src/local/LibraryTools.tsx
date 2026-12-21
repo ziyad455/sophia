@@ -8,7 +8,8 @@ import type { LibraryBook } from '../books'
 import type { SearchEntry as Hit } from './search.worker'
 import { navigate } from '../routing/navigation'
 import { exportLibrary, restoreLibrary, undoRestore } from './backup'
-import { get } from './library'
+import { desktop, type Records } from './desktop'
+import { Updates } from './Updates'
 
 const button = 'inline-flex items-center gap-2 rounded-lg border border-sophia-border px-3 py-2 text-sm'
 
@@ -29,45 +30,9 @@ export function LibraryTools({
   const [operation, setOperation] = useState<AbortController | null>(null)
   const [busy, setBusy] = useState(false)
   const [recovery, setRecovery] = useState<'undo' | 'redo' | null>(null)
-  const [offlineReady, setOfflineReady] = useState<boolean | null>(null)
-  const [storage, setStorage] = useState('')
   useEffect(() => {
-    if (!navigator.storage?.estimate) return
-    void Promise.all([navigator.storage.estimate(), navigator.storage.persisted?.()])
-      .then(([estimate, persistent]) => {
-        const available = Math.max(0, (estimate.quota ?? 0) - (estimate.usage ?? 0))
-        const space = estimate.quota
-          ? ' · About ' + Math.floor(available / 1048576).toLocaleString() + ' MiB available'
-          : ''
-        setStorage((persistent ? 'Persistent storage granted' : 'Browser storage may be evicted') + space)
-      })
-      .catch(() => setStorage('Storage status unavailable'))
-  }, [books])
-  useEffect(() => {
-    const service = navigator.serviceWorker
-    if (!service) return
-    let port: MessagePort | undefined
-    const update = () => {
-      port?.close()
-      setOfflineReady(false)
-      if (!service.controller) return
-      const channel = new MessageChannel()
-      port = channel.port1
-      port.onmessage = (event) => setOfflineReady(event.data === true)
-      service.controller.postMessage('check-offline', [channel.port2])
-    }
-    update()
-    service.addEventListener('controllerchange', update)
-    window.addEventListener('focus', update)
-    return () => {
-      port?.close()
-      window.removeEventListener('focus', update)
-      service.removeEventListener('controllerchange', update)
-    }
-  }, [])
-  useEffect(() => {
-    void get<{ redo?: boolean }>('settings', 'restore-recovery').then(
-      (value) => setRecovery(value ? (value.redo ? 'redo' : 'undo') : null),
+    void desktop<{ redo: boolean | null }>({ op: 'read', names: [] }).then(
+      ({ redo }) => setRecovery(redo === null ? null : redo ? 'redo' : 'undo'),
       () => {},
     )
   }, [])
@@ -76,13 +41,15 @@ export function LibraryTools({
     let worker: Worker | undefined
     const term = query.trim()
     if (!term) return
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       try {
         const entries = books.map((book) => ({
           id: book.userBookId,
           bookId: book.userBookId,
           text: [book.title, book.author].filter(Boolean).join(' · '),
         }))
+        const { records } = await desktop<{ records: Records }>({ op: 'read', names: ['notes', 'highlights'] })
+        if (cancelled) return
         worker = new Worker(new URL('./search.worker.ts', import.meta.url), { type: 'module' })
         worker.onmessage = ({ data }: MessageEvent<Hit[] | null>) => {
           if (!cancelled) {
@@ -96,7 +63,7 @@ export function LibraryTools({
         worker.onerror = () => {
           if (!cancelled) setSearchError('Search is unavailable.')
         }
-        worker.postMessage({ query: term, entries })
+        worker.postMessage({ query: term, entries, ...records })
       } catch {
         if (!cancelled) setSearchError('Search could not read the library.')
       }
@@ -116,7 +83,7 @@ export function LibraryTools({
     try {
       await action(controller.signal)
       if (reload) location.reload()
-      else setStatus('Backup prepared for download.')
+      else setStatus('Backup saved.')
     } catch (error) {
       setStatus(
         controller.signal.aborted
@@ -247,36 +214,16 @@ export function LibraryTools({
         {error && <p role="alert">{error}</p>}
         <h3>Backup and restore</h3>
         <p>
-          Your library lives in this browser. Save a backup to keep your books and notes if browser data is
-          cleared.
+          Save a backup on another drive to protect your books and notes.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <button className={button} disabled={busy} onClick={() => void run(exportLibrary)}>
             <Download size={16} />
             Back up library
           </button>
-          <label className={button + ' cursor-pointer focus-within:ring-2'}>
-            <Upload size={16} />
-            Restore library
-            <input
-              className="sr-only"
-              type="file"
-              accept=".sophia"
-              disabled={busy}
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                event.target.value = ''
-                if (
-                  file &&
-                  confirm(
-                    'Replace your current library with this backup? Sophia will keep the current library and replace any older recovery copy.',
-                  )
-                ) {
-                  void run((signal) => restoreLibrary(file, signal, () => setOperation(null)), true)
-                }
-              }}
-            />
-          </label>
+          <button className={button} disabled={busy} onClick={() => void run(restoreLibrary, true)}>
+            <Upload size={16} /> Restore library
+          </button>
           {operation && (
             <button className={button} onClick={() => operation.abort()}>
               Cancel operation
@@ -298,12 +245,7 @@ export function LibraryTools({
         <p role="status" className="text-sm text-sophia-text-muted">
           {busy ? 'Working with your library…' : status}
         </p>
-        <h3>Storage and offline access</h3>
-        {storage && <p className="text-sm text-sophia-text-muted">{storage}</p>}
-        {import.meta.env.PROD && offlineReady !== true && (
-          <p role="status">Offline preparation incomplete. Connect and reload before going offline.</p>
-        )}
-        {offlineReady && <p className="text-sm text-sophia-text-muted">Ready for offline reading.</p>}
+        <Updates blocked={busy} />
       </dialog>
     </header>
   )

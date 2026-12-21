@@ -1,6 +1,6 @@
 # Sophia documentation
 
-Start with [requirements](product-requirements.md), [architecture](architecture.md),
+See [migration report](migration-report.md), [desktop setup and releases](desktop.md), [requirements](product-requirements.md), [architecture](architecture.md),
 [decisions](context/architecture-decisions.md), [verification](context/verification-strategy.md)
 and [roadmap](roadmap.md). See the [glossary](../GLOSSARY.md) for terminology.
 

@@ -8,7 +8,7 @@ import { Bookmarks } from '../features/reader/Bookmarks'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ZoomMode } from '@embedpdf/plugin-zoom/react'
 import {
-  fetchBookPdfBlob,
+  fetchBookPdfSource,
   getReaderData,
   type ReaderChapter,
   type UpdateReadingProgressPayload,
@@ -78,7 +78,7 @@ type ReaderPageProps = {
 type PdfState =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'ready'; blobUrl: string; sourceBytes: number }
+  | { status: 'ready'; sourceUrl: string; sourceBytes: number }
   | { status: 'error'; message: string }
 
 function reportPdfFailure(stage: string, error: unknown) {
@@ -160,7 +160,7 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
     selectNote: selectAnnotationNote,
   } = useAnnotationsPanel()
   const viewerRef = useRef<PDFViewerHandle>(null)
-  const blobUrlRef = useRef<string | null>(null)
+
   const pendingPdfPageRef = useRef<number | null>(null)
   const currentPageRef = useRef(1)
   const pageChangeVersionRef = useRef(0)
@@ -498,7 +498,7 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
     }
   }, [userBookId])
 
-  // Load the PDF blob once reader data is ready
+  // Resolve the managed PDF once reader data is ready
   useEffect(() => {
     if (readerState.status !== 'ready' || !pdfLoadRequested) {
       return
@@ -506,14 +506,13 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
 
     let isMounted = true
     const controller = new AbortController()
-    let createdBlobUrl: string | null = null
 
     async function loadPdf() {
       setPdfState({ status: 'loading' })
       setIsPdfPageRendered(false)
 
       try {
-        const blob = await fetchBookPdfBlob(userBookId, {
+        const source = await fetchBookPdfSource(userBookId, {
           signal: controller.signal,
         })
 
@@ -521,11 +520,9 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
           return
         }
 
-        const url = URL.createObjectURL(blob)
+        const url = source.url
 
-        createdBlobUrl = url
-        blobUrlRef.current = url
-        setPdfState({ status: 'ready', blobUrl: url, sourceBytes: blob.size })
+        setPdfState({ status: 'ready', sourceUrl: url, sourceBytes: source.size })
       } catch (error) {
         if (!isMounted) {
           return
@@ -549,14 +546,6 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
     return () => {
       isMounted = false
       controller.abort()
-
-      if (createdBlobUrl) {
-        URL.revokeObjectURL(createdBlobUrl)
-
-        if (blobUrlRef.current === createdBlobUrl) {
-          blobUrlRef.current = null
-        }
-      }
     }
   }, [pdfLoadAttempt, pdfLoadRequested, readerState, userBookId])
 
@@ -587,16 +576,6 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
 
     progressReadyToSaveRef.current = true
   }, [progressLoadState, readerState])
-
-  // Cleanup blob URL on unmount
-  useEffect(() => {
-    return () => {
-      if (blobUrlRef.current) {
-        URL.revokeObjectURL(blobUrlRef.current)
-        blobUrlRef.current = null
-      }
-    }
-  }, [])
 
   // Callbacks for Extend UI PDFViewer
   const queueCurrentProgress = useCallback(
@@ -1185,7 +1164,7 @@ export function ReaderPage({ userBookId }: ReaderPageProps) {
                 {pdfState.status === 'ready' ? (
                   <PDFViewer
                     ref={viewerRef}
-                    src={pdfState.blobUrl}
+                    src={pdfState.sourceUrl}
                     sourceBytes={pdfState.sourceBytes}
                     defaultZoom={viewerZoom}
                     fileName={book.title}

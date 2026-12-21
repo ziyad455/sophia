@@ -14,7 +14,3 @@ createRoot(document.getElementById('root')!).render(
     </ReaderPreferencesProvider>
   </StrictMode>,
 )
-
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  void navigator.serviceWorker.register('/sw.js').catch(console.error)
-}

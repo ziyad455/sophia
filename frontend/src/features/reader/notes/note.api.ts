@@ -79,7 +79,7 @@ export async function updateNote(userBookId: string, id: string, content: string
     const note: StoredNote | undefined = await request(store.get(id))
     if (!note || note.userBookId !== userBookId) throw new NotesApiError(404, 'This note is unavailable.')
     if (expectedUpdatedAt && note.updatedAt !== expectedUpdatedAt) {
-      throw new NotesApiError(409, 'This note changed in another tab. Reopen it before editing.')
+      throw new NotesApiError(409, 'This note changed. Reopen it before editing.')
     }
     const updated = { ...note, content, updatedAt: nextRevision(note.updatedAt) }
     await request(store.put(updated))
