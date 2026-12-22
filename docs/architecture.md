@@ -32,7 +32,7 @@ Schema creation runs in a transaction at user_version 0. Add a new numbered migr
 
 ## Files and backups
 
-A native picker or drop selects the source. Rust holds the path and returns an opaque token. It creates a fresh managed copy, verifies length and PDF envelope, syncs it and commits the metadata. The source stays untouched. Only canonical UUIDs resolve to managed paths. Save dialogs select destinations outside the library. A temporary file alongside the destination is synced before replacement.
+A native picker or drop selects the source. Rust holds the path and returns an opaque token. Until import, that token also reads the chosen file through the managed document protocol so the import page can show its cover and suggest details. No other outside path is readable. It creates a fresh managed copy, verifies length and PDF envelope, syncs it and commits the metadata. The source stays untouched. Only canonical UUIDs resolve to managed paths. Save dialogs select destinations outside the library. A temporary file alongside the destination is synced before replacement.
 
 Version 1 starts with a four-byte little-endian manifest length, up to 32 MiB of JSON, then concatenated media. SHA-256 covers each MiB of each file. Export hashes first and checks again during streaming. Restore checks inventory, IDs, exact length and record shapes, then copies to new UUIDs and verifies staged bytes and PDF envelopes. Archive names never become paths. SQLite replaces the inactive slot and changes the active pointer atomically. Undo and redo flip the pointer. Window state, update settings and derived covers stay outside portable backups.
 
