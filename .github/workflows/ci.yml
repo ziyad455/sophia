@@ -25,6 +25,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev
       - run: npm ci && npm ci --prefix frontend
       - run: node scripts/release.mjs
+      - run: shellcheck install.sh scripts/test-install.sh && sh scripts/test-install.sh
       - run: npm run lint && npm test && npm run build --prefix frontend
       - working-directory: src-tauri
         run: |
@@ -49,6 +50,8 @@ jobs:
         with: { node-version: 24 }
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev patchelf rpm
+      - if: runner.os == 'Windows'
+        run: ./scripts/test-install.ps1
       - run: npm ci && npm ci --prefix frontend
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - if: github.ref_type != 'tag'

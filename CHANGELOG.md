@@ -7,4 +7,5 @@
 - Add desktop dialogs, window state, single-instance launch and optional signed update checks.
 - Retire browser distribution and PWA storage.
 - Redesign the import page with a cover preview and suggest the title, author and language from the chosen PDF.
+- Add one-command installers for Linux and Windows that verify each download against SHA256SUMS.
 - Replace the application icon with the portrait mark and make dropdown menus follow the theme.
