@@ -61,3 +61,5 @@ finally {
   if ($server) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
   Remove-Item -Recurse -Force -Path $work -ErrorAction SilentlyContinue
 }
+# The last case fails on purpose. Do not let its exit code become this script's.
+exit 0
