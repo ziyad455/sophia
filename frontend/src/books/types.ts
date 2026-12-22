@@ -16,7 +16,7 @@ export type LibraryBook = {
 export type UploadedLibraryBook = LibraryBook
 
 export type UploadBookPayload = {
-  file: File
+  file: import('../local/desktop').Selection
   title?: string
   author?: string
   language?: string

@@ -1,7 +1,5 @@
-import type { Records } from '../local/backup'
-import { forgetCover } from '../local/covers'
-import { removeMedia } from '../local/library'
-import { hasPdfEnvelope, importPdf, get, list, readMedia, request, transaction } from '../local/library'
+import { desktop, pdfSource } from '../local/desktop'
+import { get, list, request, transaction } from '../local/library'
 import type {
   LibraryBook,
   ReaderDataResponse,
@@ -39,7 +37,6 @@ export async function listBooks({ signal }: Options = {}) {
 }
 
 export async function uploadBook({ file, title, author, language }: UploadBookPayload) {
-  if (!(await hasPdfEnvelope(file))) throw new Error('Choose a valid PDF file.')
   const id = crypto.randomUUID()
   const book: StoredBook = {
     id,
@@ -54,9 +51,7 @@ export async function uploadBook({ file, title, author, language }: UploadBookPa
     currentPage: 1,
     progressPercent: 0,
   }
-  await importPdf(book, file)
-  void navigator.storage.persist?.().catch(() => {})
-  return { book }
+  return { book: await desktop<StoredBook>({ op: 'import', book, token: file.token }) }
 }
 
 export async function updateBookMetadata(id: string, input: UpdateBookMetadataPayload) {
@@ -68,11 +63,10 @@ export async function getReaderData(id: string): Promise<ReaderDataResponse> {
   return { book: { ...book, currentChapter: null }, chapters: [] }
 }
 
-export async function fetchBookPdfBlob(id: string, { signal }: Options = {}) {
+export async function fetchBookPdfSource(id: string, { signal }: Options = {}) {
   const book = await find(id)
-  const file = await readMedia(book.mediaId ?? id)
   signal?.throwIfAborted()
-  return file.slice(0, file.size, 'application/pdf')
+  return pdfSource(book.mediaId ?? id)
 }
 
 export async function getReadingProgress(id: string, { signal }: Options = {}) {
@@ -100,14 +94,14 @@ export async function updateReadingProgress(id: string, update: UpdateReadingPro
 
 // Delete only this managed copy. A recovery snapshot or another book may share it.
 export async function deleteBook(id: string) {
-  const unused = await transaction(
-    ['books', 'notes', 'highlights', 'bookmarks', 'tracks'],
+  await transaction(
+    ['books', 'notes', 'highlights', 'bookmarks'],
     'readwrite',
     async (tx) => {
       const books = tx.objectStore('books')
       const book: StoredBook | undefined = await request(books.get(id))
       if (!book) throw new Error('Book already removed. Reload the library.')
-      for (const name of ['notes', 'highlights', 'bookmarks']) {
+      for (const name of ['notes', 'highlights', 'bookmarks'] as const) {
         const store = tx.objectStore(name)
         const rows: { id: string; userBookId?: string; bookId?: string }[] = await request(store.getAll())
         for (const row of rows) {
@@ -115,18 +109,6 @@ export async function deleteBook(id: string) {
         }
       }
       await request(books.delete(id))
-      const mediaId = book.mediaId ?? id
-      const recovery: { records: Records } | undefined = await request(
-        tx.objectStore('settings').get('restore-recovery'),
-      )
-      const remaining = [
-        ...(await request(books.getAll())),
-        ...(await request(tx.objectStore('tracks').getAll())),
-        ...(recovery?.records.books ?? []),
-        ...(recovery?.records.tracks ?? []),
-      ]
-      return remaining.some((row) => (row.mediaId ?? row.id) === mediaId) ? null : mediaId
     },
   )
-  if (unused) await Promise.allSettled([removeMedia(unused), forgetCover(unused)])
 }

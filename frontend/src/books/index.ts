@@ -1,5 +1,5 @@
 export {
-  fetchBookPdfBlob,
+  fetchBookPdfSource,
   getReaderData,
   getReadingProgress,
   listBooks,

@@ -1,97 +1,57 @@
-# Reader verification
+# Desktop verification · 2026-12-21
 
-Use disposable profiles only. From the repository root run
+Use disposable OS users, generated PDFs and a clean library. Keep the old [web evidence](../history/web-validation-results.md) and [Tauri experiments](../history/tauri-validation-results.md) separate from current results.
 
-```sh
-npm test
-npm run lint
-npm run build
-npm --prefix frontend run preview -- --host 127.0.0.1 --port 4197 --strictPort
-```
+## Observations
 
-With the preview running, use another terminal for the Linux Chrome suite.
+Ubuntu 24.04 x64 with a temporary WebKitGTK development SDK, Xvfb and no accelerated DRI3. The release executable was exercised directly and extracted from a DEB. No system package installation was performed. A missing updater configuration caused an initial startup failure. Rebuilding and skipping updater registration without a public key resolved the unsigned launch. The English page and three thumbnails rendered. The native picker imported the Arabic fixture, bringing the seeded database from three books to four. Arabic text displayed in the reader. A second run selected English text, displayed the passage toolbar, saved a bookmark and a highlight in SQLite and exported a three-book archive through the native dialog. Independent parsing verified every media checksum and the exact end of file. The fullscreen control hid the fullscreen button and Escape restored it. Xvfb without a window manager does not establish real monitor coverage.
 
-```sh
-npm --prefix frontend run test:browser
-SOPHIA_LARGE_PDF=/absolute/path/to/generated-large-scan.pdf npm --prefix frontend run test:browser -- --large
-```
+The final x64 build produced a DEB, RPM and AppImage. Local SHA-256 checks passed. The DEB contains a desktop entry and declares libwebkit2gtk-4.1-0 and libgtk-3-0. Its executable resolved both libraries on this host. The AppImage displayed the English page with APPIMAGE_EXTRACT_AND_RUN=1 and logged a missing GStreamer appsink warning. FUSE mounting and the RPM runtime were not verified. A standalone rebundle had warned about a missing bundle marker. The final combined build completed without that warning. Updater installation remains unverified.
 
-The second command is optional and needs a large synthetic PDF and room for
-multiple copies. Never run the destructive restore scenario against a personal
-profile. Record browser, OS, origin, fixtures, readiness, quota, persistence,
-timing criteria and process-tree memory. Test offline after preparation. Separate
-short smoke results from long-session and release evidence. Track remaining
-checks in the [roadmap](../roadmap.md).
+The original 482,302,814-byte historical fixture was unavailable. A replacement 481,937,150-byte synthetic scan repeats a grayscale raster across 1,000 pages. An isolated DEB run used preseeded metadata and a cached placeholder cover to isolate opening from cover generation. Screenshots roughly every 0.56 seconds and summed process RSS for Sophia and its two WebKit children gave these observations.
 
-## Bookshelf check on 2026-12-20
-
-Ubuntu 24.04.5 LTS, headless Chrome 159.0.8154.58, production preview at
-`http://127.0.0.1:4197`. Disposable profiles started empty, then used a
-prepared service worker. The large-file run reported 10,744,385,488 bytes of
-initial quota and no persistence grant.
-
-- English and Arabic PDFs, a scan and a mixed document passed the browser
-  checks. These covered native selection, scan restrictions, bookmarks,
-  conflict handling, search, export, restore, undo and redo, quota failure,
-  missing cache detection and legacy backup compatibility.
-- Verified shelf images after clearing the thumbnail directory offline, a
-  source-color sample in all moods, the 375 px layout, editing, cancelling
-  deletion and deleting only the selected test book. Checked screenshots at
-  1440 × 1050 and 375 × 812.
-- One 482,302,814-byte generated scan reached the first page indicator in
-  1,900 ms from import submission. Chrome process-tree proportional memory
-  from Linux smaps_rollup sampled every 250 ms was 287 MiB before import,
-  1,058 MiB peak through the initial reading sample, 914 MiB after eight
-  seconds and 394 MiB four seconds after returning to the shelf. Cover,
-  backup, restore and reopen passed. This short run does not establish
-  long-session stability or cross-browser performance.
-
-| Fixture | SHA-256 |
+| Observation | Value |
 | --- | --- |
-| arabic.pdf | ff6b49da907219d73d4a422f051ac02637f48017260facaf55b71ca13cec2e81 |
-| english.pdf | 6f48e0bd9446d6c47ab5eb6c4212bff43f8eaaf375cddd8f59a652751dd8aabc |
-| scanned.pdf | e5e0e821e20cf8ce57ab9e6c27be3867f8e1365c25980eaf9a59534d037d2f16 |
-| large-scanned.pdf | 396b3f160e47d1306b3cdb93bd29862d4685f9431ebf9d0844aa6ffe6f75cb13 |
+| Library startup | Still opening at 3.20 s, click at 3.31 s opened the book. Three-second goal unconfirmed. |
+| Click to readable first page | Loading at 4.07 s, visible at 4.63 s |
+| Highest sampled summed RSS | 1,669 MiB |
+| Summed RSS near 18 s | 1,094 MiB, slightly over the 1 GiB goal |
+| Four seconds after returning to library | 574 MiB |
+| Native test export and restore, separate release-mode run | 0.84 s and 1.37 s |
 
-## Original PDF resolution regression
+RSS double-counts shared pages and sampling misses transient peaks. These results do not establish a long-session memory bound. A concurrent packaging attempt left an older executable that failed updater initialization. The extracted DEB was used for the successful scan run. Do not compare this synthetic scan directly with the historical fixture.
 
-Run `npm --prefix frontend run test:browser -- --quality` against the preview.
-The suite checks all seven fixed zoom levels from 50% through 200% with
-selectable Arabic, selectable English and scanned Arabic. It switches DPR at
-fixed zoom, checks the PNG dimensions against CSS dimensions, verifies every
-saved highlight rectangle within 0.1 CSS pixel and checks that detail images
-leave the DOM on scroll. It checks all three moods at 100%. Set
-`SOPHIA_SCREENSHOTS` to an existing temporary directory to capture the views.
+The original v1 JavaScript writer ran with Node Blob and Web Crypto using the Arabic fixture instead of OPFS. The resulting tests/fixtures/web-v1.bin exercises a book without mediaId and a bookmark. Frontend tests cover metadata validation, selection geometry, theme colors, quality scaling and protocol offsets. Rust tests cover schema creation and reopening, future versions, file cleanup and preservation, stale revisions, failed deletion rollback, undo/redo, canceled and corrupt restores, legacy bytes and chunk access. There was no prior released SQLite schema. No live browser profile was accessed.
 
-In Chrome 159.0.8154.58 on Ubuntu 24.04.5, the prior viewer kept a 768 px tile
-over 1,536 device pixels after a DPR 1 to 2 change at 200%. Zooming again
-regenerated the tiles. At 100%, a 595 px raster was squeezed to 592.95 CSS px
-on a 594.95 px page. The fallback image also had an explicit 0.35 px blur.
-The PDFium worker supplies image blobs, with no page canvas in the DOM.
-The reading mood filters apply pointwise color matrices. Comparing screenshots
-with the filter enabled and disabled isolated the density and sizing issues.
+Import page, 2026-12-21. The redesigned page, cover preview and suggested title, author and language were exercised in headless Chrome against the Vite build with a simulated desktop bridge and the real PDFium engine, using the three fixtures and two generated PDFs with usable and unusable metadata. A typed field survived choosing another file. The token-scoped preview route has a Rust test. Gap: the page, the themed dropdown and the drag highlight were not observed in WebKitGTK or WebView2, and the README import screenshot comes from that simulated run.
 
-The revision uses lossless tiles on a 512 CSS pixel grid with 4 px overlap.
-The density follows the screen with optional 2× supersampling, a 3× ceiling
-and an approximate 12 megapixel viewport allowance. Edge tiles, previews and
-compositor buffers are additional. A full-fetch file of 256 MiB or more skips
-optional supersampling. This threshold is a conservative tuning decision.
-Source scans cannot supply new detail beyond their embedded resolution.
+## Repeatable checks
 
-The same 1,000-page, 482,302,814-byte scan and disposable-profile setup above
-gave the following short-run results at 1440 × 1050, DPR 1, with persistence
-ungranted and reported initial quota 10,744,392,914 bytes. Times start at import
-submission. Memory is summed Chrome process-tree PSS sampled every 250 ms.
-The lower-right tile check waits for decoded image coverage at the visible
-corner. It is a proxy for detail availability, not a complete paint trace.
+For the optional Ubuntu x64 virtual-display regression install Xvfb, xauth, xdotool, ImageMagick, Python 3 and dbus-run-session. Run the following after building. Check the printed temporary directory for screenshots. Coordinates depend on desktop scaling, timing and English GTK dialog labels.
 
-| Sampling policy | First page (ms) | Lower-right tile (ms) | Baseline (MiB) | Peak through reading sample (MiB) | Reading after 8 s (MiB) | 4 s after closing (MiB) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Extra 2×, run 1 | 2169 | 2344 | 288 | 1256 | 1108 | 515 |
-| Extra 2×, run 2 | 2263 | 2430 | 298 | 1319 | 1117 | 525 |
-| Native for large files, run 1 | 2156 | 2241 | 292 | 1525 | 940 | 414 |
-| Native for large files, run 2 | 2186 | 2269 | 298 | 1173 | 949 | 423 |
+```sh
+bash scripts/smoke-linux.sh
+```
 
-Both tuned runs were within the provisional steady reading budget. Startup
-peaks varied considerably. More runs and a longer session are needed before
-claiming an improvement in peak memory or long-term stability.
+Run [the developer checks](../desktop.md) first. To include the large test, use Python 3 and Poppler on Linux with a fresh path and at least 3 GB free.
+
+```sh
+python3 scripts/scan-fixture.py /tmp/sophia-scan.pdf
+SOPHIA_LARGE_PDF=/tmp/sophia-scan.pdf cargo test --manifest-path src-tauri/Cargo.toml --release --locked -- --include-ignored --nocapture
+```
+
+Run the following matrix on fresh machines with no development tools. Record exact OS, architecture, desktop, graphics, WebView and package versions for every result.
+
+| Target | Required checks |
+| --- | --- |
+| Windows 10 22H2 and 11 x64 | Per-user NSIS, missing and existing WebView2, SmartScreen, Start menu, shortcut and uninstall data checkbox |
+| Ubuntu 22.04 and 24.04 x64 and ARM64 | DEB and AppImage on native Wayland and X11, launcher, dependencies, FUSE and file dialogs |
+| Fedora x64 and ARM64 | RPM and AppImage, system dependencies, Wayland and X11, launcher and file dialogs |
+
+1. Install via GUI, disconnect and launch. Launch twice, move between displays, maximize, quit, disconnect a display and reopen. Confirm one visible window and correct bounds.
+2. Import the three repository fixtures and a mixed PDF by picker and drop. Verify title editing, covers, ordering, deletion and unmodified sources. Test text selection in both directions, zoom, rotation, search, bookmarks, all moods, fullscreen and Escape. Reject passage actions on scans. Save page, passage and book notes. Delete an attached highlight and verify the writing remains. Reopen after restart, check progress and Markdown export.
+3. Export a library, restore into another test profile, edit, undo, redo and restart. Try malformed IDs, bad hashes, a truncated file, read-only destinations, a full test volume and forced termination during import and restore. Check SQLite integrity and both slots after restarting. Never use personal data.
+4. Repeat with hundreds of books, thousands of annotations and a four-hour reading session. Measure cold and warm cover generation, startup to clickable library, page latency, input delay, peak and steady process-tree PSS or private bytes, and memory after repeated book switches.
+5. Rehearse a valid signed upgrade, a corrupted download, offline startup, opt-out and manual checks. Confirm no installation during reading. Test DEB and RPM upgrades through the system installer. Uninstall with default choices, reinstall and compare both library states. Verify original PDFs remain unchanged.
+
+Clean-machine installations, upgrades, Windows, ARM64, Fedora, native Wayland/X11, distribution signing and the extended matrix remain release gates.

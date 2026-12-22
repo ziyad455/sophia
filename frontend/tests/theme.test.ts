@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   applyTheme,
+  readStoredTheme,
   getDefaultHighlightColor,
   getHighlightColorForeground,
   getHighlightColorValue,
@@ -124,7 +125,6 @@ test('saved theme color tokens resolve independently of the active theme', () =>
 
 test('applying a theme updates root theme dataset while keeping universal selection CSS variables', () => {
   const properties = new Map<string, string>()
-  const storage = new Map<string, string>()
   const documentStub = {
     documentElement: {
       dataset: {} as Record<string, string>,
@@ -135,21 +135,10 @@ test('applying a theme updates root theme dataset while keeping universal select
       },
     },
   }
-  const windowStub = {
-    localStorage: {
-      setItem(name: string, value: string) {
-        storage.set(name, value)
-      },
-    },
-  }
 
   Object.defineProperty(globalThis, 'document', {
     configurable: true,
     value: documentStub,
-  })
-  Object.defineProperty(globalThis, 'window', {
-    configurable: true,
-    value: windowStub,
   })
 
   try {
@@ -164,10 +153,9 @@ test('applying a theme updates root theme dataset while keeping universal select
       getPdfHighlightColorValue('night-study-v2-1'),
     )
     assert.equal(properties.get('--sophia-selection-text'), '#fffaf2')
-    assert.equal(storage.get('sophia-theme'), 'warm-paper')
+    assert.equal(readStoredTheme(), 'warm-paper')
   } finally {
     Reflect.deleteProperty(globalThis, 'document')
-    Reflect.deleteProperty(globalThis, 'window')
   }
 })
 

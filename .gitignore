@@ -19,3 +19,11 @@ Thumbs.db
 
 # Local library backups
 *.sophia
+
+/src-tauri/target/
+/src-tauri/gen/
+*.key
+*.key.pub
+/src-tauri/release.json
+/artifacts/
+/release/

@@ -11,7 +11,13 @@ export function pdfiumTransfer(): Plugin {
       if (path.endsWith('/@embedpdf/engines/dist/pdf-engine-D9v0RfKe.js')) {
         const original = 'content: arrayBuf'
         if (!source.includes(original)) this.error('Review the EmbedPDF URL buffer ownership before updating the engine.')
-        return source.replace(original, 'content: arrayBuf, sophiaOwnsBuffer: true')
+        const fetchStart = source.indexOf('const response = await this.options.fetcher(file.url')
+        const fetchEnd = source.indexOf('const pdfFile =', fetchStart)
+        if (fetchStart < 0 || fetchEnd < 0) this.error('Review EmbedPDF file loading.')
+        return `import { readPdf } from '/src/local/pdf-source.ts'
+          ${source.slice(0, fetchStart)}
+          const arrayBuf = await readPdf(file.url, options?.requestOptions);
+          ${source.slice(fetchEnd).replace(original, 'content: arrayBuf, sophiaOwnsBuffer: true')}`
       }
       if (path.endsWith('/@embedpdf/engines/dist/lib/pdfium/web/worker-engine.js')) {
         const original = 'this.worker.postMessage(request);'
