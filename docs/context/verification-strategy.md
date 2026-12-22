@@ -25,6 +25,10 @@ The original v1 JavaScript writer ran with Node Blob and Web Crypto using the Ar
 
 Import page, 2026-12-21. The redesigned page, cover preview and suggested title, author and language were exercised in headless Chrome against the Vite build with a simulated desktop bridge and the real PDFium engine, using the three fixtures and two generated PDFs with usable and unusable metadata. A typed field survived choosing another file. The token-scoped preview route has a Rust test. Gap: the page, the themed dropdown and the drag highlight were not observed in WebKitGTK or WebView2, and the README import screenshot comes from that simulated run.
 
+One-command installers, 2026-12-22. scripts/test-install.sh runs install.sh against a local fake release under dash: latest and pinned versions, DEB, RPM and AppImage selection, a tampered download, a file missing from SHA256SUMS and a repository without a release. Against GitHub the script reports that no release is published. scripts/test-install.ps1 covers the same cases for install.ps1 on the Windows runner. Gap: no installer has run against a real published release, and no package manager or NSIS installer was invoked by either script.
+
+README screenshots, 2026-12-22. The shelf, reader and annotation images come from headless Chrome with a simulated desktop bridge and the real PDFium engine, using generated PDFs of public-domain books.
+
 ## Repeatable checks
 
 For the optional Ubuntu x64 virtual-display regression install Xvfb, xauth, xdotool, ImageMagick, Python 3 and dbus-run-session. Run the following after building. Check the printed temporary directory for screenshots. Coordinates depend on desktop scaling, timing and English GTK dialog labels.
