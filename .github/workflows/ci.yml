@@ -7,13 +7,20 @@ on:
     tags: ['v*']
 permissions:
   contents: read
+concurrency:
+  group: sophia-ci-${{ github.ref }}
+  # Never cancel a release build halfway.
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 jobs:
   verify:
+    # The Protect main ruleset requires this exact name.
+    name: Sophia checks
     runs-on: ubuntu-22.04
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: { node-version: 24 }
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev
       - run: npm ci && npm ci --prefix frontend
@@ -34,10 +41,11 @@ jobs:
           - { runner: ubuntu-22.04, target: linux-x86_64, bundles: 'deb,rpm,appimage' }
           - { runner: ubuntu-22.04-arm, target: linux-aarch64, bundles: 'deb,rpm,appimage' }
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: { node-version: 24 }
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev patchelf rpm
@@ -56,7 +64,7 @@ jobs:
           test -n "$TAURI_SIGNING_PRIVATE_KEY"
           node scripts/signing-config.mjs
           npm run build -- --config src-tauri/release.json --bundles ${{ matrix.bundles }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.target }}
           if-no-files-found: error
@@ -71,12 +79,13 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: { node-version: 24 }
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with: { path: artifacts }
       - run: node scripts/release.mjs draft
       - run: gh release create "$GITHUB_REF_NAME" release/* --draft --verify-tag --generate-notes --title "Sophia $GITHUB_REF_NAME"
